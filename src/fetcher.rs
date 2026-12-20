@@ -50,9 +50,15 @@ pub enum FetchError {
     #[error("invalid redirect: {0}")]
     InvalidRedirect(String),
     #[error("{kind}: {message}")]
-    Network { kind: NetworkErrorKind, message: String },
+    Network {
+        kind: NetworkErrorKind,
+        message: String,
+    },
     #[error("HTTP {status}")]
-    HttpStatus { status: u16, retry_after: Option<Duration> },
+    HttpStatus {
+        status: u16,
+        retry_after: Option<Duration>,
+    },
     #[error(
         "HTTP {status}: server asked to retry after {}s, more than the {}s limit",
         .retry_after.as_secs(),
@@ -75,7 +81,9 @@ impl FetchError {
     /// HTTP status associated with the error, if any.
     pub fn status(&self) -> Option<u16> {
         match self {
-            Self::HttpStatus { status, .. } | Self::RetryAfterTooLong { status, .. } => Some(*status),
+            Self::HttpStatus { status, .. } | Self::RetryAfterTooLong { status, .. } => {
+                Some(*status)
+            }
             _ => None,
         }
     }
@@ -106,7 +114,10 @@ pub struct FetchedBody {
 pub enum FetchOutcome {
     Body(FetchedBody),
     /// A redirect the caller decides whether to follow.
-    Redirect { status: u16, location: Url },
+    Redirect {
+        status: u16,
+        location: Url,
+    },
 }
 
 /// Result of [`Fetcher::fetch`] plus the number of HTTP attempts made.
@@ -243,8 +254,16 @@ impl Fetcher {
 
     /// Fetches `url` once (plus retries), honoring the origin's rate limit and
     /// in-flight cap. Never follows redirects.
-    pub async fn fetch(&self, url: &Url, options: &FetchOptions, cancel: &CancellationToken) -> FetchReport {
-        let report = |result: Result<FetchOutcome, FetchError>, attempts: u32| FetchReport { result, attempts };
+    pub async fn fetch(
+        &self,
+        url: &Url,
+        options: &FetchOptions,
+        cancel: &CancellationToken,
+    ) -> FetchReport {
+        let report = |result: Result<FetchOutcome, FetchError>, attempts: u32| FetchReport {
+            result,
+            attempts,
+        };
         if let Err(blocked) = self.policy.check_url(url) {
             return report(Err(blocked.into()), 0);
         }
@@ -278,12 +297,16 @@ impl Fetcher {
             let retries_used = attempts - 1;
             let (delay, origin_wide) = match &error {
                 _ if retries_used >= self.retry.max_retries => return report(Err(error), attempts),
-                FetchError::HttpStatus { status, retry_after } if is_retryable_status(*status) => {
+                FetchError::HttpStatus {
+                    status,
+                    retry_after,
+                } if is_retryable_status(*status) => {
                     let backoff = self.retry.backoff(attempts);
                     match *retry_after {
                         Some(wait) if wait > self.retry.max_retry_after => {
                             // Respect the server for as long as we are willing to wait.
-                            self.limiter.defer(&origin, Instant::now() + self.retry.max_retry_after);
+                            self.limiter
+                                .defer(&origin, Instant::now() + self.retry.max_retry_after);
                             let error = FetchError::RetryAfterTooLong {
                                 status: *status,
                                 retry_after: wait,
@@ -340,9 +363,9 @@ impl Fetcher {
                 });
             };
             let location = String::from_utf8_lossy(location.as_bytes()).into_owned();
-            let target = url
-                .join(location.trim())
-                .map_err(|err| FetchError::InvalidRedirect(format!("Location `{location}`: {err}")))?;
+            let target = url.join(location.trim()).map_err(|err| {
+                FetchError::InvalidRedirect(format!("Location `{location}`: {err}"))
+            })?;
             return Ok(FetchOutcome::Redirect {
                 status: status.as_u16(),
                 location: target,
@@ -379,8 +402,13 @@ impl Fetcher {
         }
 
         let (bytes, truncated) = read_body(response, options).await?;
-        if content_type.is_none() && !options.accept_content_types.is_empty() && !looks_like_html(&bytes) {
-            return Err(FetchError::UnsupportedContentType("unknown (no Content-Type)".to_owned()));
+        if content_type.is_none()
+            && !options.accept_content_types.is_empty()
+            && !looks_like_html(&bytes)
+        {
+            return Err(FetchError::UnsupportedContentType(
+                "unknown (no Content-Type)".to_owned(),
+            ));
         }
         Ok(FetchOutcome::Body(FetchedBody {
             status: status.as_u16(),
@@ -392,7 +420,10 @@ impl Fetcher {
 }
 
 /// Streams the body, enforcing `max_body_bytes` on the decompressed size.
-async fn read_body(mut response: reqwest::Response, options: &FetchOptions) -> Result<(Vec<u8>, bool), FetchError> {
+async fn read_body(
+    mut response: reqwest::Response,
+    options: &FetchOptions,
+) -> Result<(Vec<u8>, bool), FetchError> {
     let limit = options.max_body_bytes;
     let limit_usize = usize::try_from(limit).unwrap_or(usize::MAX);
     if let Some(declared) = response.content_length() {
@@ -400,7 +431,11 @@ async fn read_body(mut response: reqwest::Response, options: &FetchOptions) -> R
             return Err(FetchError::BodyTooLarge { limit });
         }
     }
-    let initial = response.content_length().unwrap_or(0).min(limit).min(1 << 20);
+    let initial = response
+        .content_length()
+        .unwrap_or(0)
+        .min(limit)
+        .min(1 << 20);
     let mut body = Vec::with_capacity(usize::try_from(initial).unwrap_or(0));
     while let Some(chunk) = response.chunk().await.map_err(classify_error)? {
         let room = limit_usize - body.len();
@@ -459,10 +494,16 @@ mod tests {
     #[test]
     fn retry_after_accepts_seconds_and_http_dates() {
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
-        assert_eq!(parse_retry_after("120", now), Some(Duration::from_secs(120)));
+        assert_eq!(
+            parse_retry_after("120", now),
+            Some(Duration::from_secs(120))
+        );
         assert_eq!(parse_retry_after(" 0 ", now), Some(Duration::ZERO));
         let later = httpdate::fmt_http_date(now + Duration::from_secs(30));
-        assert_eq!(parse_retry_after(&later, now), Some(Duration::from_secs(30)));
+        assert_eq!(
+            parse_retry_after(&later, now),
+            Some(Duration::from_secs(30))
+        );
         let past = httpdate::fmt_http_date(now - Duration::from_secs(30));
         assert_eq!(parse_retry_after(&past, now), Some(Duration::ZERO));
         assert_eq!(parse_retry_after("soon", now), None);

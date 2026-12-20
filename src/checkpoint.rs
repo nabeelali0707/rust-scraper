@@ -51,7 +51,10 @@ impl Checkpoint {
         let data = match fs::read(path) {
             Ok(data) => data,
             Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(err) => return Err(err).with_context(|| format!("cannot read checkpoint {}", path.display())),
+            Err(err) => {
+                return Err(err)
+                    .with_context(|| format!("cannot read checkpoint {}", path.display()));
+            }
         };
         let checkpoint: Self = serde_json::from_slice(&data).with_context(|| {
             format!(
@@ -82,18 +85,21 @@ impl Checkpoint {
     /// Writes the checkpoint atomically (temp file + fsync + rename).
     pub fn save(&self, path: &Path) -> Result<()> {
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            fs::create_dir_all(parent).with_context(|| format!("cannot create directory {}", parent.display()))?;
+            fs::create_dir_all(parent)
+                .with_context(|| format!("cannot create directory {}", parent.display()))?;
         }
         let temp = temp_path(path);
         let data = serde_json::to_vec(self).context("cannot serialize checkpoint")?;
         {
-            let mut file = File::create(&temp)
-                .with_context(|| format!("cannot create temporary checkpoint {}", temp.display()))?;
+            let mut file = File::create(&temp).with_context(|| {
+                format!("cannot create temporary checkpoint {}", temp.display())
+            })?;
             file.write_all(&data)?;
             file.sync_all()
                 .with_context(|| format!("cannot sync temporary checkpoint {}", temp.display()))?;
         }
-        replace_file(&temp, path).with_context(|| format!("cannot replace checkpoint {}", path.display()))?;
+        replace_file(&temp, path)
+            .with_context(|| format!("cannot replace checkpoint {}", path.display()))?;
         sync_parent_dir(path);
         Ok(())
     }
@@ -112,7 +118,11 @@ fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
     loop {
         match fs::rename(from, to) {
             Ok(()) => return Ok(()),
-            Err(err) if cfg!(windows) && err.kind() == io::ErrorKind::PermissionDenied && attempt < 5 => {
+            Err(err)
+                if cfg!(windows)
+                    && err.kind() == io::ErrorKind::PermissionDenied
+                    && attempt < 5 =>
+            {
                 attempt += 1;
                 std::thread::sleep(std::time::Duration::from_millis(20 * attempt));
             }
@@ -187,7 +197,10 @@ mod tests {
         updated.save(&path).unwrap();
 
         assert_eq!(Checkpoint::load(&path).unwrap(), Some(updated));
-        assert!(!temp_path(&path).exists(), "temporary file must be renamed away");
+        assert!(
+            !temp_path(&path).exists(),
+            "temporary file must be renamed away"
+        );
     }
 
     #[test]
@@ -201,7 +214,12 @@ mod tests {
         let mut future = sample();
         future.version = 99;
         fs::write(&path, serde_json::to_vec(&future).unwrap()).unwrap();
-        assert!(Checkpoint::load(&path).unwrap_err().to_string().contains("version"));
+        assert!(
+            Checkpoint::load(&path)
+                .unwrap_err()
+                .to_string()
+                .contains("version")
+        );
 
         let checkpoint = sample();
         assert!(checkpoint.verify("abc", &path).is_ok());

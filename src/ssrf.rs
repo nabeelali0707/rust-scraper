@@ -190,7 +190,8 @@ fn classify_v6(ip: Ipv6Addr) -> AddressClass {
         return Loopback;
     }
     let s = ip.segments();
-    let embedded_v4 = || Ipv4Addr::new((s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8);
+    let embedded_v4 =
+        || Ipv4Addr::new((s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8);
     match s {
         // Deprecated IPv4-compatible addresses (::a.b.c.d).
         [0, 0, 0, 0, 0, 0, _, _] => Reserved,
@@ -387,9 +388,8 @@ impl reqwest::dns::Resolve for GuardedResolver {
         let policy = Arc::clone(&self.policy);
         let exempt = self.exempt_hosts.contains(&host);
         Box::pin(async move {
-            let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), 0))
-                .await?
-                .collect();
+            let addrs: Vec<SocketAddr> =
+                tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
             if !exempt {
                 policy.check_resolved(&host, &addrs)?;
             }
@@ -471,8 +471,8 @@ mod tests {
             ("::ffff:10.0.0.1", Private),
             ("::ffff:8.8.8.8", Public),
             ("::127.0.0.1", Reserved),
-            ("64:ff9b::a00:1", Private),     // NAT64 -> 10.0.0.1
-            ("64:ff9b::808:808", Public),    // NAT64 -> 8.8.8.8
+            ("64:ff9b::a00:1", Private),  // NAT64 -> 10.0.0.1
+            ("64:ff9b::808:808", Public), // NAT64 -> 8.8.8.8
             ("64:ff9b:1::1", Private),
             ("100::1", Reserved),
             ("2001::1", Tunnel),
@@ -500,8 +500,8 @@ mod tests {
             "http://[::1]/",
             "http://169.254.169.254/latest/meta-data/",
             "http://10.0.0.1:8080/",
-            "http://2130706433/",     // decimal form of 127.0.0.1
-            "http://0x7f.0.0.1/",     // hex form of 127.0.0.1
+            "http://2130706433/",      // decimal form of 127.0.0.1
+            "http://0x7f.0.0.1/",      // hex form of 127.0.0.1
             "http://[::ffff:7f00:1]/", // IPv4-mapped loopback
             "http://localhost/",
             "http://foo.localhost/",
@@ -580,7 +580,13 @@ mod tests {
             Err(err) => err,
         };
         let blocked = find_blocked(err.as_ref()).expect("error should carry Blocked");
-        assert!(matches!(blocked, Blocked::Resolved { class: AddressClass::Loopback, .. }));
+        assert!(matches!(
+            blocked,
+            Blocked::Resolved {
+                class: AddressClass::Loopback,
+                ..
+            }
+        ));
 
         let exempt = GuardedResolver::new(Arc::new(NetPolicy::strict()), vec!["localhost".into()]);
         assert!(

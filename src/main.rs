@@ -18,7 +18,10 @@ use rust_scraper::pipeline::Crawler;
 fn main() -> ExitCode {
     let cli = Cli::parse();
     init_tracing(&cli);
-    let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
         Ok(runtime) => runtime,
         Err(err) => {
             eprintln!("error: cannot start the async runtime: {err}");
@@ -61,7 +64,8 @@ fn init_tracing(cli: &Cli) {
         (false, 1) => "warn,rust_scraper=debug",
         (false, _) => "info,rust_scraper=trace",
     };
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_filter));
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_filter));
     let builder = tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
@@ -83,7 +87,9 @@ async fn watch_shutdown_signals(cancel: CancellationToken) {
     tracing::warn!("shutdown requested: saving state (press Ctrl+C again to quit immediately)");
     cancel.cancel();
     if shutdown_signal().await.is_ok() {
-        eprintln!("forced exit: pages in flight were not committed; resume from the last checkpoint");
+        eprintln!(
+            "forced exit: pages in flight were not committed; resume from the last checkpoint"
+        );
         std::process::exit(130);
     }
 }

@@ -23,7 +23,8 @@ static BASE_HREF: LazyLock<Selector> =
 static META_NAMED: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse("meta[name]").expect("static selector is valid"));
 static META_CHARSET: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)<meta[^>]*?charset\s*=\s*["']?\s*([a-z0-9_:.\-]+)"#).expect("static regex is valid")
+    Regex::new(r#"(?i)<meta[^>]*?charset\s*=\s*["']?\s*([a-z0-9_:.\-]+)"#)
+        .expect("static regex is valid")
 });
 
 /// What to extract from an element.
@@ -110,10 +111,17 @@ impl Extraction {
             format!(
                 "{} item(s) missing required field(s): {}",
                 self.invalid_items,
-                self.missing_required.iter().cloned().collect::<Vec<_>>().join(", ")
+                self.missing_required
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
             )
         } else {
-            format!("{} item(s) matched but none of the fields had a value", self.items_matched)
+            format!(
+                "{} item(s) matched but none of the fields had a value",
+                self.items_matched
+            )
         }
     }
 }
@@ -147,7 +155,9 @@ pub fn parse_page(html: &str, page_url: &Url, request: &ParseRequest<'_>) -> Par
     let document = Html::parse_document(html);
     let base = document_base(&document, page_url);
     let mut page = ParsedPage {
-        extraction: request.extract.map(|rules| extract(&document, &base, rules)),
+        extraction: request
+            .extract
+            .map(|rules| extract(&document, &base, rules)),
         ..ParsedPage::default()
     };
 
@@ -191,7 +201,8 @@ fn extract(document: &Html, base: &Url, rules: &ExtractRules) -> Extraction {
             out.records.push(values);
         } else {
             out.invalid_items += 1;
-            out.missing_required.extend(missing.into_iter().map(str::to_owned));
+            out.missing_required
+                .extend(missing.into_iter().map(str::to_owned));
         }
     }
     out
@@ -283,13 +294,19 @@ fn meta_nofollow(document: &Html, robots_token: &str) -> bool {
             && meta.attr("content").is_some_and(|content| {
                 content.split(',').any(|directive| {
                     let directive = directive.trim();
-                    directive.eq_ignore_ascii_case("nofollow") || directive.eq_ignore_ascii_case("none")
+                    directive.eq_ignore_ascii_case("nofollow")
+                        || directive.eq_ignore_ascii_case("none")
                 })
             })
     })
 }
 
-fn collect_links(document: &Html, base: &Url, selector: &Selector, invalid: &mut usize) -> Vec<Url> {
+fn collect_links(
+    document: &Html,
+    base: &Url,
+    selector: &Selector,
+    invalid: &mut usize,
+) -> Vec<Url> {
     let mut seen = HashSet::new();
     let mut links = Vec::new();
     for element in document.select(selector) {
@@ -349,7 +366,9 @@ pub fn mime_essence(content_type: &str) -> String {
 /// Cheap check used when a response has no `Content-Type`.
 pub fn looks_like_html(bytes: &[u8]) -> bool {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]);
-    head.trim_start_matches('\u{feff}').trim_start().starts_with('<')
+    head.trim_start_matches('\u{feff}')
+        .trim_start()
+        .starts_with('<')
 }
 
 /// Decodes an HTML body: BOM, then `Content-Type` charset, then `<meta charset>`
@@ -465,7 +484,10 @@ mod tests {
         let extraction = page.extraction.unwrap();
         assert_eq!(extraction.items_matched, 3);
         assert_eq!(extraction.invalid_items, 1, "item 2 has an empty price");
-        assert_eq!(extraction.missing_required, BTreeSet::from(["price".to_owned()]));
+        assert_eq!(
+            extraction.missing_required,
+            BTreeSet::from(["price".to_owned()])
+        );
         assert_eq!(
             extraction.records[0],
             vec![
@@ -477,7 +499,10 @@ mod tests {
             ]
         );
         assert_eq!(extraction.records[1][3], FieldValue::Missing);
-        assert_eq!(extraction.records[1][2], FieldValue::Text("https://other.example/p/thing".into()));
+        assert_eq!(
+            extraction.records[1][2],
+            FieldValue::Text("https://other.example/p/thing".into())
+        );
     }
 
     #[test]
@@ -492,20 +517,39 @@ mod tests {
             fields: vec![field("title", Some("title")), heading, outer],
             page_filter: vec![],
         };
-        let page = parse_page(LISTING, &page_url(), &ParseRequest { extract: Some(&rules), ..Default::default() });
+        let page = parse_page(
+            LISTING,
+            &page_url(),
+            &ParseRequest {
+                extract: Some(&rules),
+                ..Default::default()
+            },
+        );
         let extraction = page.extraction.unwrap();
         assert_eq!(extraction.records.len(), 1);
         let record = &extraction.records[0];
         assert_eq!(record[0], FieldValue::Text("Shop".into()));
-        assert!(matches!(&record[1], FieldValue::Text(html) if html.starts_with("<a href=\"/p/widget\">")));
-        assert_eq!(record[2], FieldValue::Text(r#"<span class="price">$9.99</span>"#.into()));
+        assert!(
+            matches!(&record[1], FieldValue::Text(html) if html.starts_with("<a href=\"/p/widget\">"))
+        );
+        assert_eq!(
+            record[2],
+            FieldValue::Text(r#"<span class="price">$9.99</span>"#.into())
+        );
     }
 
     #[test]
     fn reports_parse_misses() {
         let mut rules = product_rules();
         rules.item = Some(sel("div.nothing"));
-        let page = parse_page(LISTING, &page_url(), &ParseRequest { extract: Some(&rules), ..Default::default() });
+        let page = parse_page(
+            LISTING,
+            &page_url(),
+            &ParseRequest {
+                extract: Some(&rules),
+                ..Default::default()
+            },
+        );
         let extraction = page.extraction.unwrap();
         assert!(extraction.records.is_empty());
         assert_eq!(
@@ -519,7 +563,10 @@ mod tests {
             missing_required: BTreeSet::from(["price".to_owned()]),
             ..Extraction::default()
         };
-        assert_eq!(all_missing.miss_reason(None), "2 item(s) missing required field(s): price");
+        assert_eq!(
+            all_missing.miss_reason(None),
+            "2 item(s) missing required field(s): price"
+        );
     }
 
     #[test]
@@ -546,7 +593,10 @@ mod tests {
             ]
         );
         assert_eq!(page.invalid_links, 1);
-        assert_eq!(page.next_pages[0].as_str(), "https://shop.example/catalog/page-2.html");
+        assert_eq!(
+            page.next_pages[0].as_str(),
+            "https://shop.example/catalog/page-2.html"
+        );
     }
 
     #[test]
@@ -569,13 +619,19 @@ mod tests {
         assert!(page.nofollow);
         assert!(page.links.is_empty());
 
-        let ignored = ParseRequest { respect_nofollow: false, ..request };
+        let ignored = ParseRequest {
+            respect_nofollow: false,
+            ..request
+        };
         assert_eq!(parse_page(nofollow, &page_url(), &ignored).links.len(), 1);
     }
 
     #[test]
     fn normalizes_whitespace_and_control_characters() {
-        assert_eq!(normalize_text(["  a \n\t b\u{a0}c\u{200b}d \u{7} "]), "a b c d");
+        assert_eq!(
+            normalize_text(["  a \n\t b\u{a0}c\u{200b}d \u{7} "]),
+            "a b c d"
+        );
         assert_eq!(normalize_text(["", "  "]), "");
         assert_eq!(normalize_text(["x", " ", "y"]), "x y");
     }
@@ -587,12 +643,16 @@ mod tests {
         assert!(decode_html(latin1, Some("text/html; charset=ISO-8859-1")).contains("café"));
         let meta = b"<html><head><meta charset=\"windows-1252\"></head><body>caf\xe9</body></html>";
         assert!(decode_html(meta, Some("text/html")).contains("café"));
-        let http_equiv = b"<meta http-equiv=\"Content-Type\" content=\"text/html; charset=iso-8859-1\">caf\xe9";
+        let http_equiv =
+            b"<meta http-equiv=\"Content-Type\" content=\"text/html; charset=iso-8859-1\">caf\xe9";
         assert!(decode_html(http_equiv, None).contains("café"));
         assert_eq!(decode_html("ok ✓".as_bytes(), None), "ok ✓");
         // A UTF-8 BOM wins over a wrong label.
         let bom = b"\xef\xbb\xbfcaf\xc3\xa9";
-        assert_eq!(decode_html(bom, Some("text/html; charset=iso-8859-1")), "café");
+        assert_eq!(
+            decode_html(bom, Some("text/html; charset=iso-8859-1")),
+            "café"
+        );
     }
 
     #[test]
@@ -603,11 +663,20 @@ mod tests {
         assert_eq!(resolve_link(&base, "tel:123"), Ok(None));
         assert!(resolve_link(&base, "http://[::1").is_err());
         assert_eq!(
-            resolve_link(&base, "../a/./b/../c?q=1#frag").unwrap().unwrap().as_str(),
+            resolve_link(&base, "../a/./b/../c?q=1#frag")
+                .unwrap()
+                .unwrap()
+                .as_str(),
             "https://shop.example/a/c?q=1"
         );
-        assert_eq!(origin_key(&Url::parse("HTTP://Example.COM:80/x").unwrap()), "http://example.com");
-        assert_eq!(origin_key(&Url::parse("https://e.com:8443/").unwrap()), "https://e.com:8443");
+        assert_eq!(
+            origin_key(&Url::parse("HTTP://Example.COM:80/x").unwrap()),
+            "http://example.com"
+        );
+        assert_eq!(
+            origin_key(&Url::parse("https://e.com:8443/").unwrap()),
+            "https://e.com:8443"
+        );
         assert_eq!(mime_essence("Text/HTML; charset=utf-8"), "text/html");
         assert!(looks_like_html(b"\n  <!doctype html><html>"));
         assert!(!looks_like_html(b"\x89PNG\r\n"));

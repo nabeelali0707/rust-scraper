@@ -51,5 +51,7 @@ pub use pipeline::Crawler;
 /// crate leaves the protected data consistent, so a panic elsewhere must not
 /// cascade into the rest of the crawl.
 pub(crate) fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }

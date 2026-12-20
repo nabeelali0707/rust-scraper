@@ -1,0 +1,235 @@
+//! End-to-end crawl behavior: extraction, pagination, link discovery, limits
+//! and concurrency.
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use common::*;
+use rust_scraper::config::DEFAULT_USER_AGENT;
+use rust_scraper::{CrawlStatus, FieldConfig};
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn extracts_records_across_pagination_and_links() {
+    let site = MockSite::start().await;
+    let product = |n: u32| {
+        page(
+            &format!("Product {n}"),
+            &format!(r#"<p class="price">${n}.99</p>"#),
+        )
+    };
+    site.html(
+        "/catalog?page=1",
+        page(
+            "Catalog 1",
+            r#"<a href="/product/1">P1</a><a href="product/2">P2</a>
+               <a href="https://other.example/elsewhere">off-domain</a>
+               <a href="mailto:shop@example.com">mail</a>
+               <a class="next" href="/catalog?page=2">next</a>"#,
+        ),
+    )
+    .html(
+        "/catalog?page=2",
+        page(
+            "Catalog 2",
+            r#"<a href="/product/3">P3</a><a href="/product/4#reviews">P4</a>"#,
+        ),
+    );
+    for n in 1..=4 {
+        site.html(&format!("/product/{n}"), product(n));
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/catalog?page=1")]);
+    config.crawl.max_depth = 1;
+    config.pagination.selector = Some("a.next".into());
+    config.extract.pages = vec!["/product/".into()];
+    config.extract.fields = vec![
+        FieldConfig::new("title", "h1").required(),
+        FieldConfig::new("price", ".price"),
+    ];
+    config.output.csv = Some(dir.path().join("items.csv"));
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.status, CrawlStatus::Completed);
+    assert_eq!(
+        report.stats.pages_fetched, 6,
+        "2 listing pages + 4 products"
+    );
+    assert_eq!(report.stats.records_extracted, 4);
+    assert_eq!(
+        report.stats.parse_misses, 0,
+        "listing pages are excluded by extract.pages"
+    );
+    assert_eq!(report.stats.pages_failed, 0);
+
+    let records = read_jsonl(&dir.path().join("items.jsonl"));
+    let mut titles: Vec<&str> = records
+        .iter()
+        .map(|r| r["title"].as_str().unwrap())
+        .collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["Product 1", "Product 2", "Product 3", "Product 4"]);
+    let p4 = records.iter().find(|r| r["title"] == "Product 4").unwrap();
+    assert_eq!(p4["price"], "$4.99");
+    assert_eq!(p4["page_url"], site.url("/product/4"), "fragment stripped");
+
+    let csv = std::fs::read_to_string(dir.path().join("items.csv")).unwrap();
+    assert_eq!(csv.lines().next(), Some("page_url,fetched_at,title,price"));
+    assert_eq!(csv.lines().count(), 5);
+
+    // Every request carried the single configured identity.
+    assert!(
+        site.hits()
+            .iter()
+            .all(|hit| hit.user_agent.as_deref() == Some(DEFAULT_USER_AGENT))
+    );
+    // Each page was requested exactly once.
+    for path in [
+        "/catalog?page=1",
+        "/catalog?page=2",
+        "/product/1",
+        "/product/4",
+    ] {
+        assert_eq!(site.hits_for(path), 1, "{path}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn respects_max_depth() {
+    let site = MockSite::start().await;
+    for depth in 0..4 {
+        let next = format!(r#"<a href="/d{}">next</a>"#, depth + 1);
+        site.html(
+            &format!("/d{depth}"),
+            page(&format!("Depth {depth}"), &next),
+        );
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/d0")]);
+    config.crawl.max_depth = 2;
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.status, CrawlStatus::Completed);
+    assert_eq!(report.stats.pages_fetched, 3);
+    assert_eq!(site.hits_for("/d2"), 1);
+    assert_eq!(site.hits_for("/d3"), 0, "depth 3 is beyond max_depth");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stops_at_the_page_budget() {
+    let site = MockSite::start().await;
+    let hrefs: Vec<String> = (0..10).map(|n| format!("/item/{n}")).collect();
+    site.html("/", page("Home", &links(&hrefs)));
+    for href in &hrefs {
+        site.html(href, page(href, ""));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/")]);
+    config.crawl.max_depth = 1;
+    config.crawl.max_pages = 4;
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.status, CrawlStatus::PageBudgetReached);
+    assert_eq!(report.stats.pages_fetched, 4);
+    assert_eq!(report.pending, 7);
+    let item_hits = site
+        .hits()
+        .iter()
+        .filter(|hit| hit.path.starts_with("/item/"))
+        .count();
+    assert_eq!(item_hits, 3, "never more requests than the budget allows");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn crawls_concurrently_within_limits() {
+    let site = MockSite::start().await;
+    let hrefs: Vec<String> = (0..16).map(|n| format!("/slow/{n}")).collect();
+    for href in &hrefs {
+        site.route_delayed(
+            href,
+            Reply::Html(page(href, "")),
+            Duration::from_millis(200),
+        );
+    }
+    let seeds: Vec<String> = hrefs.iter().map(|href| site.url(href)).collect();
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), seeds.clone());
+    config.crawl.concurrency = 8;
+    config.crawl.per_origin_concurrency = 8;
+    let started = Instant::now();
+    let report = crawl(config).await;
+    let elapsed = started.elapsed();
+
+    assert_eq!(report.stats.pages_fetched, 16);
+    assert!(site.max_in_flight() > 1, "requests must overlap");
+    assert!(
+        site.max_in_flight() <= 8,
+        "never above --concurrency: {}",
+        site.max_in_flight()
+    );
+    // Sequentially this takes 16 x 200ms = 3.2s.
+    assert!(elapsed < Duration::from_millis(2500), "took {elapsed:?}");
+    // Concurrent workers share a single robots.txt fetch per origin.
+    assert_eq!(site.hits_for("/robots.txt"), 1);
+
+    // The per-origin cap bounds parallelism against one server.
+    let capped_site = MockSite::start().await;
+    for href in hrefs.iter().take(8) {
+        capped_site.route_delayed(
+            href,
+            Reply::Html(page(href, "")),
+            Duration::from_millis(100),
+        );
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(
+        dir.path(),
+        hrefs.iter().take(8).map(|h| capped_site.url(h)).collect(),
+    );
+    config.crawl.concurrency = 8;
+    config.crawl.per_origin_concurrency = 2;
+    let report = crawl(config).await;
+    assert_eq!(report.stats.pages_fetched, 8);
+    assert!(
+        capped_site.max_in_flight() <= 2,
+        "per-origin cap: {}",
+        capped_site.max_in_flight()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn reports_parse_misses_and_invalid_items() {
+    let site = MockSite::start().await;
+    site.html("/empty", page("No items", "<p>nothing here</p>"))
+        .html(
+            "/partial",
+            page(
+                "Items",
+                r#"<div class="item"><span class="name">A</span><span class="price">1</span></div>
+                   <div class="item"><span class="name">B</span></div>"#,
+            ),
+        );
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/empty"), site.url("/partial")]);
+    config.extract.item = Some("div.item".into());
+    config.extract.fields = vec![
+        FieldConfig::new("name", ".name").required(),
+        FieldConfig::new("price", ".price").required(),
+    ];
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.stats.records_extracted, 1);
+    assert_eq!(report.stats.records_invalid, 1);
+    assert_eq!(report.stats.parse_misses, 1);
+    let misses = failures_of(dir.path(), "parse_miss");
+    assert_eq!(misses.len(), 1);
+    assert_eq!(misses[0]["url"], site.url("/empty"));
+    assert_eq!(misses[0]["status"], 200);
+    assert!(misses[0]["reason"].as_str().unwrap().contains("div.item"));
+}

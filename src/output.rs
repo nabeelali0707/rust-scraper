@@ -212,7 +212,11 @@ impl OutputSink {
         let jsonl_mark = marks.as_ref().and_then(|m| m.jsonl.as_ref());
         let csv_mark = marks.as_ref().and_then(|m| m.csv.as_ref());
         let failures_mark = marks.as_ref().and_then(|m| m.failures.as_ref());
-        check("JSONL output", jsonl_path.filter(|p| *p != stdout), jsonl_mark)?;
+        check(
+            "JSONL output",
+            jsonl_path.filter(|p| *p != stdout),
+            jsonl_mark,
+        )?;
         check("CSV output", output.csv.as_deref(), csv_mark)?;
         check("failures log", Some(&settings.failures_path), failures_mark)?;
 
@@ -229,11 +233,15 @@ impl OutputSink {
             Some(path) => {
                 let file = open_output(path, csv_mark, overwrite, "CSV output")?;
                 let needs_header = file.written == 0;
-                let mut writer = csv::WriterBuilder::new().has_headers(false).from_writer(file);
+                let mut writer = csv::WriterBuilder::new()
+                    .has_headers(false)
+                    .from_writer(file);
                 if needs_header {
                     writer
                         .write_record(&settings.csv_columns)
-                        .with_context(|| format!("cannot write CSV header to {}", path.display()))?;
+                        .with_context(|| {
+                            format!("cannot write CSV header to {}", path.display())
+                        })?;
                 }
                 Some(CsvFile {
                     path: path.to_path_buf(),
@@ -243,7 +251,12 @@ impl OutputSink {
         };
         let failures = LineFile {
             path: settings.failures_path.clone(),
-            writer: BufWriter::new(open_output(&settings.failures_path, failures_mark, overwrite, "failures log")?),
+            writer: BufWriter::new(open_output(
+                &settings.failures_path,
+                failures_mark,
+                overwrite,
+                "failures log",
+            )?),
         };
 
         Ok(Self {
@@ -318,14 +331,24 @@ impl OutputSink {
             None => None,
         };
         let failures = Some(self.failures.sync()?);
-        Ok(OutputMarks { jsonl, csv, failures })
+        Ok(OutputMarks {
+            jsonl,
+            csv,
+            failures,
+        })
     }
 }
 
 /// Opens an output file for writing, either fresh or truncated to a checkpoint mark.
-fn open_output(path: &Path, mark: Option<&FileMark>, overwrite: bool, what: &str) -> Result<CountingFile> {
+fn open_output(
+    path: &Path,
+    mark: Option<&FileMark>,
+    overwrite: bool,
+    what: &str,
+) -> Result<CountingFile> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        fs::create_dir_all(parent).with_context(|| format!("cannot create directory {}", parent.display()))?;
+        fs::create_dir_all(parent)
+            .with_context(|| format!("cannot create directory {}", parent.display()))?;
     }
     match mark {
         Some(mark) => {
@@ -333,7 +356,9 @@ fn open_output(path: &Path, mark: Option<&FileMark>, overwrite: bool, what: &str
                 .read(true)
                 .write(true)
                 .open(path)
-                .with_context(|| format!("cannot reopen the {what} {} to resume", path.display()))?;
+                .with_context(|| {
+                    format!("cannot reopen the {what} {} to resume", path.display())
+                })?;
             let len = file.metadata()?.len();
             ensure!(
                 len >= mark.offset,
@@ -410,7 +435,11 @@ fn csv_row(record: &Record, list_separator: &str, escape_formulas: bool) -> Vec<
             FieldValue::Text(text) => text.clone(),
             FieldValue::List(items) => items.join(list_separator),
         };
-        row.push(if escape_formulas { escape_formula(cell) } else { cell });
+        row.push(if escape_formulas {
+            escape_formula(cell)
+        } else {
+            cell
+        });
     }
     row
 }
@@ -480,20 +509,38 @@ impl CrawlReport {
         let s = &self.stats;
         let status = match self.status {
             CrawlStatus::Completed => "completed".to_owned(),
-            CrawlStatus::PageBudgetReached => format!("page budget reached ({} URLs left in the queue)", self.pending),
+            CrawlStatus::PageBudgetReached => format!(
+                "page budget reached ({} URLs left in the queue)",
+                self.pending
+            ),
             CrawlStatus::Interrupted => format!("interrupted ({} URLs pending)", self.pending),
         };
         let mut lines = vec![
             "── crawl summary ───────────────────────────────".to_owned(),
-            format!("  status             {status}{}", if self.resumed { " (resumed)" } else { "" }),
+            format!(
+                "  status             {status}{}",
+                if self.resumed { " (resumed)" } else { "" }
+            ),
             format!("  pages fetched      {}", s.pages_fetched),
-            format!("  pages skipped      {}{}", s.pages_skipped, breakdown(&s.skipped_by_reason)),
-            format!("  pages failed       {}{}", s.pages_failed, breakdown(&s.failed_by_kind)),
+            format!(
+                "  pages skipped      {}{}",
+                s.pages_skipped,
+                breakdown(&s.skipped_by_reason)
+            ),
+            format!(
+                "  pages failed       {}{}",
+                s.pages_failed,
+                breakdown(&s.failed_by_kind)
+            ),
             format!("  parse misses       {}", s.parse_misses),
             format!(
                 "  records extracted  {}{}",
                 s.records_extracted,
-                if s.records_invalid > 0 { format!(" ({} invalid items dropped)", s.records_invalid) } else { String::new() }
+                if s.records_invalid > 0 {
+                    format!(" ({} invalid items dropped)", s.records_invalid)
+                } else {
+                    String::new()
+                }
             ),
             format!("  redirects followed {}", s.redirects_followed),
             format!("  retries            {}", s.retries),
@@ -501,7 +548,10 @@ impl CrawlReport {
             format!("  elapsed            {}", human_duration(self.elapsed)),
         ];
         if s.pages_failed > 0 || s.parse_misses > 0 {
-            lines.push(format!("  failures log       {}", self.failures_path.display()));
+            lines.push(format!(
+                "  failures log       {}",
+                self.failures_path.display()
+            ));
         }
         if let Some(checkpoint) = &self.checkpoint_path {
             if self.pending > 0 {
@@ -519,7 +569,10 @@ fn breakdown(counts: &BTreeMap<String, u64>) -> String {
     if counts.is_empty() {
         return String::new();
     }
-    let parts: Vec<String> = counts.iter().map(|(key, count)| format!("{key}: {count}")).collect();
+    let parts: Vec<String> = counts
+        .iter()
+        .map(|(key, count)| format!("{key}: {count}"))
+        .collect();
     format!(" ({})", parts.join(", "))
 }
 
@@ -569,7 +622,10 @@ mod tests {
         if csv {
             config.output.csv = Some(dir.join("items.csv"));
         }
-        config.extract.fields = vec![FieldConfig::new("title", "h1"), FieldConfig::new("tags", "li").multiple()];
+        config.extract.fields = vec![
+            FieldConfig::new("title", "h1"),
+            FieldConfig::new("tags", "li").multiple(),
+        ];
         Settings::from_config(config).unwrap()
     }
 
@@ -605,8 +661,14 @@ mod tests {
         let csv = fs::read_to_string(dir.path().join("items.csv")).unwrap();
         let rows: Vec<&str> = csv.lines().collect();
         assert_eq!(rows[0], "page_url,fetched_at,title,tags");
-        assert_eq!(rows[1], r#"https://e.com/1,2026-01-01T00:00:00Z,"Title, ""1""",a | b"#);
-        assert_eq!(rows[2], r#"https://e.com/2,2026-01-01T00:00:00Z,"Title, ""2""","#);
+        assert_eq!(
+            rows[1],
+            r#"https://e.com/1,2026-01-01T00:00:00Z,"Title, ""1""",a | b"#
+        );
+        assert_eq!(
+            rows[2],
+            r#"https://e.com/2,2026-01-01T00:00:00Z,"Title, ""2""","#
+        );
     }
 
     #[test]
@@ -621,7 +683,10 @@ mod tests {
         config.output.overwrite = true;
         let settings = Settings::from_config(config).unwrap();
         OutputSink::open(&settings, None).unwrap();
-        assert_eq!(fs::read_to_string(dir.path().join("items.jsonl")).unwrap(), "");
+        assert_eq!(
+            fs::read_to_string(dir.path().join("items.jsonl")).unwrap(),
+            ""
+        );
     }
 
     #[test]
@@ -643,11 +708,20 @@ mod tests {
         let jsonl = fs::read_to_string(dir.path().join("items.jsonl")).unwrap();
         let urls: Vec<String> = jsonl
             .lines()
-            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["page_url"].as_str().unwrap().to_owned())
+            .map(|line| {
+                serde_json::from_str::<serde_json::Value>(line).unwrap()["page_url"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
             .collect();
         assert_eq!(urls, ["https://e.com/1", "https://e.com/3"]);
         let csv = fs::read_to_string(dir.path().join("items.csv")).unwrap();
-        assert_eq!(csv.lines().count(), 3, "header + 2 rows, no duplicate header: {csv}");
+        assert_eq!(
+            csv.lines().count(),
+            3,
+            "header + 2 rows, no duplicate header: {csv}"
+        );
         assert!(!csv.contains("e.com/2"));
     }
 
@@ -661,20 +735,33 @@ mod tests {
         drop(sink);
 
         fs::write(dir.path().join("items.jsonl"), "x\n").unwrap();
-        let err = OutputSink::open(&settings, Some(&marks)).unwrap_err().to_string();
+        let err = OutputSink::open(&settings, Some(&marks))
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("shorter"), "{err}");
 
         let with_csv = self::settings(dir.path(), true);
-        let err = OutputSink::open(&with_csv, Some(&marks)).unwrap_err().to_string();
-        assert!(err.contains("was not part of the checkpointed crawl"), "{err}");
+        let err = OutputSink::open(&with_csv, Some(&marks))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("was not part of the checkpointed crawl"),
+            "{err}"
+        );
     }
 
     #[test]
     fn escapes_spreadsheet_formulas() {
-        assert_eq!(escape_formula("=HYPERLINK(\"x\")".into()), "'=HYPERLINK(\"x\")");
+        assert_eq!(
+            escape_formula("=HYPERLINK(\"x\")".into()),
+            "'=HYPERLINK(\"x\")"
+        );
         assert_eq!(escape_formula("@SUM(A1)".into()), "'@SUM(A1)");
         assert_eq!(escape_formula("+1 (555) 0100".into()), "'+1 (555) 0100");
-        assert_eq!(escape_formula("-cmd|' /C calc'!A0".into()), "'-cmd|' /C calc'!A0");
+        assert_eq!(
+            escape_formula("-cmd|' /C calc'!A0".into()),
+            "'-cmd|' /C calc'!A0"
+        );
         assert_eq!(escape_formula("-5.00".into()), "-5.00");
         assert_eq!(escape_formula("+12%".into()), "+12%");
         assert_eq!(escape_formula("plain text".into()), "plain text");

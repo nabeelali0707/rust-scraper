@@ -111,7 +111,7 @@ impl RobotsTxt {
         let matching: Vec<&Group> = {
             let specific: Vec<&Group> = groups
                 .iter()
-                .filter(|g| g.agents.iter().any(|a| *a == token))
+                .filter(|g| g.agents.contains(&token))
                 .collect();
             if specific.is_empty() {
                 groups
@@ -123,12 +123,17 @@ impl RobotsTxt {
             }
         };
 
-        let rules = matching.iter().flat_map(|g| g.rules.iter().cloned()).collect();
+        let rules = matching
+            .iter()
+            .flat_map(|g| g.rules.iter().cloned())
+            .collect();
         // When several groups apply, the most conservative delay wins.
         let crawl_delay = matching
             .iter()
             .filter_map(|g| g.crawl_delay)
-            .fold(None, |acc: Option<f64>, d| Some(acc.map_or(d, |a| a.max(d))))
+            .fold(None, |acc: Option<f64>, d| {
+                Some(acc.map_or(d, |a| a.max(d)))
+            })
             .and_then(|secs| Duration::try_from_secs_f64(secs).ok());
 
         Self {
@@ -336,7 +341,11 @@ impl RobotsCache {
     ) -> Result<RobotsPolicy, Cancelled> {
         let mut target = match url.join("/robots.txt") {
             Ok(target) => target,
-            Err(err) => return Ok(RobotsPolicy::Unreachable(format!("invalid robots.txt URL: {err}"))),
+            Err(err) => {
+                return Ok(RobotsPolicy::Unreachable(format!(
+                    "invalid robots.txt URL: {err}"
+                )));
+            }
         };
         let options = FetchOptions {
             max_body_bytes: ROBOTS_MAX_BYTES,
@@ -347,7 +356,10 @@ impl RobotsCache {
             let report = fetcher.fetch(&target, &options, cancel).await;
             match report.result {
                 Ok(FetchOutcome::Body(body)) => {
-                    let robots = RobotsTxt::parse(&String::from_utf8_lossy(&body.bytes), &self.product_token);
+                    let robots = RobotsTxt::parse(
+                        &String::from_utf8_lossy(&body.bytes),
+                        &self.product_token,
+                    );
                     tracing::debug!(
                         robots_url = %target,
                         rules = robots.rules.len(),
@@ -358,7 +370,9 @@ impl RobotsCache {
                 }
                 Ok(FetchOutcome::Redirect { location, .. }) => target = location,
                 Err(FetchError::Cancelled) => return Err(Cancelled),
-                Err(FetchError::HttpStatus { status, .. }) if (400..500).contains(&status) && status != 429 => {
+                Err(FetchError::HttpStatus { status, .. })
+                    if (400..500).contains(&status) && status != 429 =>
+                {
                     tracing::debug!(robots_url = %target, status, "no robots.txt; no restrictions apply");
                     return Ok(RobotsPolicy::AllowAll);
                 }
@@ -368,7 +382,9 @@ impl RobotsCache {
                         error = %err,
                         "robots.txt unreachable; treating the origin as fully disallowed"
                     );
-                    return Ok(RobotsPolicy::Unreachable(format!("robots.txt unreachable: {err}")));
+                    return Ok(RobotsPolicy::Unreachable(format!(
+                        "robots.txt unreachable: {err}"
+                    )));
                 }
             }
         }
@@ -423,7 +439,9 @@ mod tests {
 
     #[test]
     fn longest_match_wins_and_allow_wins_ties() {
-        let r = robots("User-agent: *\nDisallow: /folder/\nAllow: /folder/page\nAllow: /same\nDisallow: /same\n");
+        let r = robots(
+            "User-agent: *\nDisallow: /folder/\nAllow: /folder/page\nAllow: /same\nDisallow: /same\n",
+        );
         assert!(r.is_allowed("/folder/page.html"));
         assert!(!r.is_allowed("/folder/other"));
         assert!(r.is_allowed("/same"));
@@ -454,7 +472,9 @@ mod tests {
 
     #[test]
     fn tolerates_comments_bom_crlf_and_case() {
-        let r = robots("\u{feff}# comment\r\nUSER-AGENT: * # all bots\r\nDISALLOW: /x # no\r\nSitemap: https://e.com/s.xml\r\n");
+        let r = robots(
+            "\u{feff}# comment\r\nUSER-AGENT: * # all bots\r\nDISALLOW: /x # no\r\nSitemap: https://e.com/s.xml\r\n",
+        );
         assert!(!r.is_allowed("/x/y"));
         assert!(r.is_allowed("/y"));
         assert_eq!(r.sitemaps(), ["https://e.com/s.xml"]);
@@ -475,8 +495,14 @@ mod tests {
 
     #[test]
     fn ignores_invalid_crawl_delay() {
-        assert_eq!(robots("User-agent: *\nCrawl-delay: soon\n").crawl_delay(), None);
-        assert_eq!(robots("User-agent: *\nCrawl-delay: -3\n").crawl_delay(), None);
+        assert_eq!(
+            robots("User-agent: *\nCrawl-delay: soon\n").crawl_delay(),
+            None
+        );
+        assert_eq!(
+            robots("User-agent: *\nCrawl-delay: -3\n").crawl_delay(),
+            None
+        );
     }
 
     #[test]

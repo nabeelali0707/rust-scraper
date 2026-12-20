@@ -109,7 +109,11 @@ impl HostLimiter {
     }
 
     /// Waits for this caller's turn to send a request to `origin`.
-    pub async fn wait_turn(&self, origin: &str, cancel: &CancellationToken) -> Result<(), Cancelled> {
+    pub async fn wait_turn(
+        &self,
+        origin: &str,
+        cancel: &CancellationToken,
+    ) -> Result<(), Cancelled> {
         let slot = self.reserve(origin);
         sleep_until(slot, cancel).await
     }
@@ -175,7 +179,10 @@ mod tests {
         for _ in 0..5 {
             let limiter = Arc::clone(&limiter);
             handles.push(tokio::spawn(async move {
-                limiter.wait_turn(A, &CancellationToken::new()).await.unwrap();
+                limiter
+                    .wait_turn(A, &CancellationToken::new())
+                    .await
+                    .unwrap();
                 Instant::now()
             }));
         }
@@ -239,7 +246,8 @@ mod tests {
         let first = limiter.acquire(A, &cancel).await.unwrap();
         let _second = limiter.acquire(A, &cancel).await.unwrap();
 
-        let blocked = tokio::time::timeout(Duration::from_millis(50), limiter.acquire(A, &cancel)).await;
+        let blocked =
+            tokio::time::timeout(Duration::from_millis(50), limiter.acquire(A, &cancel)).await;
         assert!(blocked.is_err(), "a third permit must wait");
         // Other origins are unaffected.
         let _other = limiter.acquire(B, &cancel).await.unwrap();

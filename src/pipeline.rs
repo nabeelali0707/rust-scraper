@@ -219,7 +219,12 @@ fn seed_domain(url: &Url) -> Option<String> {
     match url.host()? {
         Host::Domain(domain) => {
             let domain = domain.trim_end_matches('.').to_ascii_lowercase();
-            Some(domain.strip_prefix("www.").map(str::to_owned).unwrap_or(domain))
+            Some(
+                domain
+                    .strip_prefix("www.")
+                    .map(str::to_owned)
+                    .unwrap_or(domain),
+            )
         }
         _ => url.host_str().map(str::to_owned),
     }
@@ -250,11 +255,20 @@ impl SkipReason {
         match self {
             Self::RobotsDisallowed => "disallowed by robots.txt".to_owned(),
             Self::CrawlDelayTooLong(delay) => {
-                format!("robots.txt crawl-delay of {:.1}s exceeds crawl.max_crawl_delay_secs", delay.as_secs_f64())
+                format!(
+                    "robots.txt crawl-delay of {:.1}s exceeds crawl.max_crawl_delay_secs",
+                    delay.as_secs_f64()
+                )
             }
-            Self::UnsupportedContentType(content_type) => format!("unsupported content type `{content_type}`"),
-            Self::RedirectOutOfScope { target, why } => format!("redirect to {target} is out of scope ({why})"),
-            Self::DuplicateRedirect(target) => format!("redirect target {target} is already crawled or queued"),
+            Self::UnsupportedContentType(content_type) => {
+                format!("unsupported content type `{content_type}`")
+            }
+            Self::RedirectOutOfScope { target, why } => {
+                format!("redirect to {target} is out of scope ({why})")
+            }
+            Self::DuplicateRedirect(target) => {
+                format!("redirect target {target} is already crawled or queued")
+            }
         }
     }
 }
@@ -269,7 +283,12 @@ struct Failure {
 }
 
 impl Failure {
-    fn new(kind: FailureKind, status: Option<u16>, reason: impl Into<String>, attempts: u32) -> Self {
+    fn new(
+        kind: FailureKind,
+        status: Option<u16>,
+        reason: impl Into<String>,
+        attempts: u32,
+    ) -> Self {
         Self {
             kind,
             status,
@@ -283,7 +302,9 @@ impl Failure {
             FetchError::Blocked(_) => FailureKind::Blocked,
             FetchError::InvalidRedirect(_) => FailureKind::InvalidUrl,
             FetchError::Network { .. } => FailureKind::Network,
-            FetchError::HttpStatus { .. } | FetchError::RetryAfterTooLong { .. } => FailureKind::HttpStatus,
+            FetchError::HttpStatus { .. } | FetchError::RetryAfterTooLong { .. } => {
+                FailureKind::HttpStatus
+            }
             FetchError::BodyTooLarge { .. } => FailureKind::BodyTooLarge,
             FetchError::UnsupportedContentType(_) | FetchError::Cancelled => FailureKind::Internal,
         };
@@ -314,9 +335,16 @@ struct FetchedPage {
 #[derive(Debug)]
 enum PageOutcome {
     Fetched(Box<FetchedPage>),
-    Redirect { status: u16, location: Url, attempts: u32 },
+    Redirect {
+        status: u16,
+        location: Url,
+        attempts: u32,
+    },
     /// `requested`: whether an HTTP request was made for the page itself.
-    Skipped { reason: SkipReason, requested: bool },
+    Skipped {
+        reason: SkipReason,
+        requested: bool,
+    },
     Failed(Failure),
     /// Shutdown interrupted the job; it goes back to the frontier.
     Interrupted,
@@ -370,7 +398,10 @@ impl Crawler {
             );
         }
 
-        let mut seeds = checkpoint.as_ref().map(|c| c.seeds.clone()).unwrap_or_default();
+        let mut seeds = checkpoint
+            .as_ref()
+            .map(|c| c.seeds.clone())
+            .unwrap_or_default();
         for seed in &settings.config.seeds {
             let seed = seed.trim();
             if !seed.is_empty() && !seeds.iter().any(|known| known == seed) {
@@ -383,9 +414,19 @@ impl Crawler {
         );
         let parsed_seeds: Vec<(String, Result<Url, String>)> = seeds
             .iter()
-            .map(|raw| (raw.clone(), Url::parse(raw).map(normalize_url).map_err(|e| e.to_string())))
+            .map(|raw| {
+                (
+                    raw.clone(),
+                    Url::parse(raw)
+                        .map(normalize_url)
+                        .map_err(|e| e.to_string()),
+                )
+            })
             .collect();
-        let seed_urls: Vec<Url> = parsed_seeds.iter().filter_map(|(_, url)| url.as_ref().ok().cloned()).collect();
+        let seed_urls: Vec<Url> = parsed_seeds
+            .iter()
+            .filter_map(|(_, url)| url.as_ref().ok().cloned())
+            .collect();
 
         let outputs = OutputSink::open(&settings, checkpoint.as_ref().map(|c| &c.outputs))?;
         let scope = Arc::new(CrawlScope::new(&settings, &seed_urls));
@@ -412,13 +453,16 @@ impl Crawler {
         });
 
         if !settings.config.crawl.respect_robots {
-            tracing::warn!("robots.txt is ignored (--ignore-robots): only crawl sites you are authorized to test");
+            tracing::warn!(
+                "robots.txt is ignored (--ignore-robots): only crawl sites you are authorized to test"
+            );
         }
         if settings.net_policy.allows_private_networks() {
             tracing::warn!("private-network destinations are allowed (--allow-private-networks)");
         }
 
-        let mut coordinator = Coordinator::new(Arc::clone(&settings), scope, outputs, checkpoint, seeds);
+        let mut coordinator =
+            Coordinator::new(Arc::clone(&settings), scope, outputs, checkpoint, seeds);
         for (raw, parsed) in parsed_seeds {
             coordinator.add_seed(&raw, parsed)?;
         }
@@ -432,7 +476,9 @@ impl Crawler {
                 tracing::warn!("shutdown requested: stopping in-flight pages and saving state");
             }
             while !stopping && tasks.len() < concurrency {
-                let Some(job) = coordinator.next_job() else { break };
+                let Some(job) = coordinator.next_job() else {
+                    break;
+                };
                 let seq = job.seq;
                 let worker_job = job.clone();
                 let worker_context = Arc::clone(&context);
@@ -540,7 +586,15 @@ impl Coordinator {
                 // Record each malformed seed once, even across resumes.
                 if self.seen.insert(raw.to_owned()) {
                     let job = self.pseudo_job(raw);
-                    self.fail(&job, Failure::new(FailureKind::InvalidUrl, None, format!("malformed seed URL: {reason}"), 0))?;
+                    self.fail(
+                        &job,
+                        Failure::new(
+                            FailureKind::InvalidUrl,
+                            None,
+                            format!("malformed seed URL: {reason}"),
+                            0,
+                        ),
+                    )?;
                 }
                 return Ok(());
             }
@@ -551,7 +605,15 @@ impl Coordinator {
         if let Err(blocked) = self.settings.net_policy.check_url(&url) {
             self.seen.insert(url.to_string());
             let job = self.pseudo_job(url.as_str());
-            return self.fail(&job, Failure::new(FailureKind::Blocked, None, format!("seed blocked: {blocked}"), 0));
+            return self.fail(
+                &job,
+                Failure::new(
+                    FailureKind::Blocked,
+                    None,
+                    format!("seed blocked: {blocked}"),
+                    0,
+                ),
+            );
         }
         self.enqueue(url, 0, QueueKind::Seed, 0, 0, None);
         Ok(())
@@ -649,7 +711,11 @@ impl Coordinator {
                 self.charge(&job);
                 self.on_fetched(&job, *page)?;
             }
-            PageOutcome::Redirect { status, location, attempts } => {
+            PageOutcome::Redirect {
+                status,
+                location,
+                attempts,
+            } => {
                 self.charge(&job);
                 self.on_redirect(&job, status, location, attempts)?;
             }
@@ -714,10 +780,16 @@ impl Coordinator {
                 })
                 .collect();
             record_count = records.len();
-            self.outputs.write_records(&records).context("cannot write records")?;
+            self.outputs
+                .write_records(&records)
+                .context("cannot write records")?;
             self.stats.records_extracted += records.len() as u64;
             self.stats.records_invalid += extraction.invalid_items as u64;
-            let item_source = self.settings.extract.as_ref().and_then(|rules| rules.item_source.as_deref());
+            let item_source = self
+                .settings
+                .extract
+                .as_ref()
+                .and_then(|rules| rules.item_source.as_deref());
             if records.is_empty() {
                 self.stats.parse_misses += 1;
                 let reason = extraction.miss_reason(item_source);
@@ -737,7 +809,14 @@ impl Coordinator {
         // keeps its pagination semantics (same depth).
         let mut queued = 0;
         for next in parsed.next_pages {
-            if self.enqueue(next, job.depth, QueueKind::Pagination, job.pagination_hops + 1, 0, Some(&job.url)) {
+            if self.enqueue(
+                next,
+                job.depth,
+                QueueKind::Pagination,
+                job.pagination_hops + 1,
+                0,
+                Some(&job.url),
+            ) {
                 queued += 1;
             }
         }
@@ -758,20 +837,37 @@ impl Coordinator {
         Ok(())
     }
 
-    fn on_redirect(&mut self, job: &QueuedUrl, status: u16, location: Url, attempts: u32) -> Result<()> {
+    fn on_redirect(
+        &mut self,
+        job: &QueuedUrl,
+        status: u16,
+        location: Url,
+        attempts: u32,
+    ) -> Result<()> {
         self.stats.retries += u64::from(attempts.saturating_sub(1));
         let location = normalize_url(location);
         let max = self.settings.config.http.max_redirects;
         let hops = job.redirect_hops + 1;
         if hops > max {
             let reason = format!("more than {max} redirects (next hop: {location})");
-            return self.fail(job, Failure::new(FailureKind::TooManyRedirects, Some(status), reason, attempts));
+            return self.fail(
+                job,
+                Failure::new(
+                    FailureKind::TooManyRedirects,
+                    Some(status),
+                    reason,
+                    attempts,
+                ),
+            );
         }
         match self.scope.check_navigation(&location) {
             Ok(()) => {}
             Err(ScopeError::Blocked(blocked)) => {
                 let reason = format!("redirect to {location} blocked: {blocked}");
-                return self.fail(job, Failure::new(FailureKind::Blocked, Some(status), reason, attempts));
+                return self.fail(
+                    job,
+                    Failure::new(FailureKind::Blocked, Some(status), reason, attempts),
+                );
             }
             Err(other) => {
                 let reason = SkipReason::RedirectOutOfScope {
@@ -783,7 +879,14 @@ impl Coordinator {
             }
         }
         let target = location.to_string();
-        if self.enqueue(location, job.depth, QueueKind::Redirect, job.pagination_hops, hops, Some(&job.url)) {
+        if self.enqueue(
+            location,
+            job.depth,
+            QueueKind::Redirect,
+            job.pagination_hops,
+            hops,
+            Some(&job.url),
+        ) {
             self.stats.redirects_followed += 1;
             tracing::debug!(from = %job.url, to = %target, status, "following redirect");
         } else {
@@ -794,13 +897,21 @@ impl Coordinator {
 
     fn skip(&mut self, job: &QueuedUrl, reason: &SkipReason) {
         self.stats.pages_skipped += 1;
-        *self.stats.skipped_by_reason.entry(reason.key().to_owned()).or_default() += 1;
+        *self
+            .stats
+            .skipped_by_reason
+            .entry(reason.key().to_owned())
+            .or_default() += 1;
         tracing::debug!(url = %job.url, reason = %reason.describe(), "skipped");
     }
 
     fn fail(&mut self, job: &QueuedUrl, failure: Failure) -> Result<()> {
         self.stats.pages_failed += 1;
-        *self.stats.failed_by_kind.entry(failure.kind.as_str().to_owned()).or_default() += 1;
+        *self
+            .stats
+            .failed_by_kind
+            .entry(failure.kind.as_str().to_owned())
+            .or_default() += 1;
         tracing::warn!(
             url = %job.url,
             kind = failure.kind.as_str(),
@@ -808,7 +919,13 @@ impl Coordinator {
             reason = %failure.reason,
             "page failed"
         );
-        self.write_failure(job, failure.kind, failure.status, &failure.reason, failure.attempts)
+        self.write_failure(
+            job,
+            failure.kind,
+            failure.status,
+            &failure.reason,
+            failure.attempts,
+        )
     }
 
     fn write_failure(
@@ -830,7 +947,9 @@ impl Coordinator {
             timestamp: now_rfc3339(),
         };
         self.dirty = true;
-        self.outputs.write_failure(&entry).context("cannot write the failures log")
+        self.outputs
+            .write_failure(&entry)
+            .context("cannot write the failures log")
     }
 
     /// Hands committed output to the OS and checkpoints when due.
@@ -838,7 +957,9 @@ impl Coordinator {
         self.dirty = true;
         self.outputs.flush().context("cannot flush outputs")?;
         let interval = Duration::from_secs(self.settings.config.output.checkpoint_interval_secs);
-        if self.settings.config.output.checkpoint.is_some() && self.last_checkpoint.elapsed() >= interval {
+        if self.settings.config.output.checkpoint.is_some()
+            && self.last_checkpoint.elapsed() >= interval
+        {
             self.checkpoint()?;
         }
         if self.last_progress.elapsed() >= Duration::from_secs(10) {
@@ -904,16 +1025,29 @@ impl Coordinator {
 }
 
 /// Processes one queued URL: robots.txt, fetch (rate-limited), parse.
-async fn process(job: &QueuedUrl, context: &Arc<WorkerContext>, cancel: &CancellationToken) -> PageOutcome {
+async fn process(
+    job: &QueuedUrl,
+    context: &Arc<WorkerContext>,
+    cancel: &CancellationToken,
+) -> PageOutcome {
     let url = match Url::parse(&job.url) {
         Ok(url) => url,
         Err(err) => {
-            return PageOutcome::Failed(Failure::new(FailureKind::InvalidUrl, None, format!("malformed URL: {err}"), 0));
+            return PageOutcome::Failed(Failure::new(
+                FailureKind::InvalidUrl,
+                None,
+                format!("malformed URL: {err}"),
+                0,
+            ));
         }
     };
     let crawl = &context.settings.config.crawl;
     if crawl.respect_robots {
-        let policy = match context.robots.policy_for(&url, &context.fetcher, cancel).await {
+        let policy = match context
+            .robots
+            .policy_for(&url, &context.fetcher, cancel)
+            .await
+        {
             Ok(policy) => policy,
             Err(_) => return PageOutcome::Interrupted,
         };
@@ -926,7 +1060,12 @@ async fn process(job: &QueuedUrl, context: &Arc<WorkerContext>, cancel: &Cancell
                 };
             }
             RobotsVerdict::Unreachable(reason) => {
-                return PageOutcome::Failed(Failure::new(FailureKind::RobotsUnreachable, None, reason, 0));
+                return PageOutcome::Failed(Failure::new(
+                    FailureKind::RobotsUnreachable,
+                    None,
+                    reason,
+                    0,
+                ));
             }
         }
         if let Some(delay) = policy.crawl_delay() {
@@ -943,7 +1082,10 @@ async fn process(job: &QueuedUrl, context: &Arc<WorkerContext>, cancel: &Cancell
         }
     }
 
-    let report = context.fetcher.fetch(&url, &context.page_options, cancel).await;
+    let report = context
+        .fetcher
+        .fetch(&url, &context.page_options, cancel)
+        .await;
     let attempts = report.attempts;
     match report.result {
         Ok(FetchOutcome::Redirect { status, location }) => PageOutcome::Redirect {
@@ -956,7 +1098,9 @@ async fn process(job: &QueuedUrl, context: &Arc<WorkerContext>, cancel: &Cancell
             let job = job.clone();
             // HTML parsing is CPU-bound and `scraper::Html` is !Send: run it on the
             // blocking pool and hand back only owned results.
-            let parsed = task::spawn_blocking(move || analyze(&worker_context, &job, &url, body, attempts)).await;
+            let parsed =
+                task::spawn_blocking(move || analyze(&worker_context, &job, &url, body, attempts))
+                    .await;
             match parsed {
                 Ok(page) => PageOutcome::Fetched(Box::new(page)),
                 Err(err) => PageOutcome::Failed(Failure::new(
@@ -977,21 +1121,35 @@ async fn process(job: &QueuedUrl, context: &Arc<WorkerContext>, cancel: &Cancell
 }
 
 /// Decodes, parses and scope-filters one page. Runs on a blocking thread.
-fn analyze(context: &WorkerContext, job: &QueuedUrl, url: &Url, body: FetchedBody, attempts: u32) -> FetchedPage {
+fn analyze(
+    context: &WorkerContext,
+    job: &QueuedUrl,
+    url: &Url,
+    body: FetchedBody,
+    attempts: u32,
+) -> FetchedPage {
     let settings = &context.settings;
     let html = parser::decode_html(&body.bytes, body.content_type.as_deref());
     let follow_links = job.depth < settings.config.crawl.max_depth;
     let paginate = job.pagination_hops < settings.config.pagination.max_hops;
     let request = ParseRequest {
-        extract: settings.extract.as_ref().filter(|rules| rules.applies_to(url)),
+        extract: settings
+            .extract
+            .as_ref()
+            .filter(|rules| rules.applies_to(url)),
         links: follow_links.then_some(&settings.link_selector),
         pagination: settings.pagination_selector.as_ref().filter(|_| paginate),
-        respect_nofollow: settings.config.links.respect_nofollow && settings.config.crawl.respect_robots,
+        respect_nofollow: settings.config.links.respect_nofollow
+            && settings.config.crawl.respect_robots,
         robots_token: &settings.robots_token,
     };
     let mut parsed = parser::parse_page(&html, url, &request);
-    parsed.links.retain(|link| context.scope.check_link(link).is_ok());
-    parsed.next_pages.retain(|next| context.scope.check_navigation(next).is_ok());
+    parsed
+        .links
+        .retain(|link| context.scope.check_link(link).is_ok());
+    parsed
+        .next_pages
+        .retain(|next| context.scope.check_navigation(next).is_ok());
     FetchedPage {
         status: body.status,
         attempts,
@@ -1047,8 +1205,14 @@ mod tests {
         let scope = CrawlScope::new(&s, &[url("https://www.example.com/start")]);
         assert!(scope.check_link(&url("https://example.com/a")).is_ok());
         assert!(scope.check_link(&url("https://shop.example.com/a")).is_ok());
-        assert_eq!(scope.check_link(&url("https://example.org/a")), Err(ScopeError::OffDomain));
-        assert_eq!(scope.check_link(&url("https://notexample.com/a")), Err(ScopeError::OffDomain));
+        assert_eq!(
+            scope.check_link(&url("https://example.org/a")),
+            Err(ScopeError::OffDomain)
+        );
+        assert_eq!(
+            scope.check_link(&url("https://notexample.com/a")),
+            Err(ScopeError::OffDomain)
+        );
         assert_eq!(
             scope.check_link(&url("https://example.com/file.PDF")),
             Err(ScopeError::Extension("pdf".into()))
@@ -1067,14 +1231,25 @@ mod tests {
             c.links.exclude = vec!["/catalogue/private".into()];
         });
         let scope = CrawlScope::new(&s, &[url("https://books.example/")]);
-        assert!(scope.check_link(&url("https://anywhere.example/catalogue/1")).is_ok());
-        assert_eq!(scope.check_link(&url("https://books.example/about")), Err(ScopeError::NotIncluded));
+        assert!(
+            scope
+                .check_link(&url("https://anywhere.example/catalogue/1"))
+                .is_ok()
+        );
+        assert_eq!(
+            scope.check_link(&url("https://books.example/about")),
+            Err(ScopeError::NotIncluded)
+        );
         assert_eq!(
             scope.check_link(&url("https://books.example/catalogue/private/1")),
             Err(ScopeError::Excluded)
         );
         // Navigation (pagination/redirects) ignores include/exclude patterns.
-        assert!(scope.check_navigation(&url("https://books.example/about")).is_ok());
+        assert!(
+            scope
+                .check_navigation(&url("https://books.example/about"))
+                .is_ok()
+        );
     }
 
     #[test]
@@ -1088,7 +1263,13 @@ mod tests {
 
     #[test]
     fn failure_reasons_include_status_text() {
-        let failure = Failure::from_fetch(&FetchError::HttpStatus { status: 404, retry_after: None }, 1);
+        let failure = Failure::from_fetch(
+            &FetchError::HttpStatus {
+                status: 404,
+                retry_after: None,
+            },
+            1,
+        );
         assert_eq!(failure.kind, FailureKind::HttpStatus);
         assert_eq!(failure.status, Some(404));
         assert_eq!(failure.reason, "HTTP 404 Not Found");

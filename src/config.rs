@@ -191,7 +191,10 @@ impl Cli {
     pub fn apply(&self, config: &mut Config) -> Result<()> {
         config.seeds.extend(self.urls.iter().cloned());
         set(&mut config.crawl.concurrency, self.concurrency);
-        set(&mut config.crawl.per_origin_concurrency, self.per_origin_concurrency);
+        set(
+            &mut config.crawl.per_origin_concurrency,
+            self.per_origin_concurrency,
+        );
         set(&mut config.crawl.delay_ms, self.delay_ms);
         if self.requests_per_sec.is_some() {
             config.crawl.requests_per_sec = self.requests_per_sec;
@@ -229,7 +232,10 @@ impl Cli {
         set(&mut config.http.max_body_bytes, self.max_body_bytes);
         set(&mut config.http.max_redirects, self.max_redirects);
         set(&mut config.http.timeout_secs, self.timeout_secs);
-        config.security.allowed_ips.extend(self.allow_ips.iter().cloned());
+        config
+            .security
+            .allowed_ips
+            .extend(self.allow_ips.iter().cloned());
         if self.allow_private_networks {
             config.security.allow_private_networks = true;
         }
@@ -413,10 +419,10 @@ impl Default for LinksConfig {
             exclude: Vec::new(),
             skip_extensions: [
                 "7z", "avi", "bin", "bmp", "bz2", "css", "csv", "dmg", "doc", "docx", "eot", "exe",
-                "flac", "gif", "gz", "ico", "iso", "jar", "jpeg", "jpg", "js", "json", "m4a", "m4v",
-                "mkv", "mov", "mp3", "mp4", "mpeg", "mpg", "msi", "ogg", "otf", "pdf", "png", "ppt",
-                "pptx", "rar", "rss", "svg", "tar", "tgz", "tif", "tiff", "ttf", "wav", "webm",
-                "webp", "woff", "woff2", "xls", "xlsx", "xml", "zip",
+                "flac", "gif", "gz", "ico", "iso", "jar", "jpeg", "jpg", "js", "json", "m4a",
+                "m4v", "mkv", "mov", "mp3", "mp4", "mpeg", "mpg", "msi", "ogg", "otf", "pdf",
+                "png", "ppt", "pptx", "rar", "rss", "svg", "tar", "tgz", "tif", "tiff", "ttf",
+                "wav", "webm", "webp", "woff", "woff2", "xls", "xlsx", "xml", "zip",
             ]
             .map(String::from)
             .to_vec(),
@@ -645,7 +651,10 @@ impl Settings {
             .iter()
             .map(|entry| parse_net(entry))
             .collect::<Result<Vec<_>>>()?;
-        let net_policy = Arc::new(NetPolicy::new(config.security.allow_private_networks, allowed_nets));
+        let net_policy = Arc::new(NetPolicy::new(
+            config.security.allow_private_networks,
+            allowed_nets,
+        ));
 
         let robots_token = match &config.http.robots_token {
             Some(token) => token.trim().to_owned(),
@@ -653,7 +662,9 @@ impl Settings {
         };
         ensure!(
             !robots_token.is_empty()
-                && robots_token.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')),
+                && robots_token
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')),
             "robots token `{robots_token}` must be non-empty and contain only letters, digits, '-' and '_' \
              (set http.robots_token)"
         );
@@ -661,7 +672,8 @@ impl Settings {
         let proxies = resolve_proxies(&config.http)?;
         let failures_path = validate_outputs(&config.output)?;
 
-        let mut csv_columns: Vec<String> = RESERVED_COLUMNS.iter().map(|c| (*c).to_owned()).collect();
+        let mut csv_columns: Vec<String> =
+            RESERVED_COLUMNS.iter().map(|c| (*c).to_owned()).collect();
         if let Some(rules) = &extract {
             csv_columns.extend(rules.fields.iter().map(|f| f.name.clone()));
         }
@@ -696,12 +708,18 @@ impl Settings {
 }
 
 fn validate_http(http: &HttpConfig) -> Result<()> {
-    ensure!(!http.user_agent.trim().is_empty(), "http.user_agent must not be empty");
+    ensure!(
+        !http.user_agent.trim().is_empty(),
+        "http.user_agent must not be empty"
+    );
     ensure!(
         reqwest::header::HeaderValue::from_str(&http.user_agent).is_ok(),
         "http.user_agent contains characters that are not valid in an HTTP header"
     );
-    ensure!((1..=3600).contains(&http.timeout_secs), "http.timeout_secs must be between 1 and 3600");
+    ensure!(
+        (1..=3600).contains(&http.timeout_secs),
+        "http.timeout_secs must be between 1 and 3600"
+    );
     ensure!(
         (1..=600).contains(&http.connect_timeout_secs),
         "http.connect_timeout_secs must be between 1 and 600"
@@ -710,9 +728,15 @@ fn validate_http(http: &HttpConfig) -> Result<()> {
         (1024..=1 << 30).contains(&http.max_body_bytes),
         "http.max_body_bytes must be between 1 KiB and 1 GiB"
     );
-    ensure!(http.max_redirects <= 20, "http.max_redirects must be at most 20");
+    ensure!(
+        http.max_redirects <= 20,
+        "http.max_redirects must be at most 20"
+    );
     ensure!(http.retries <= 10, "http.retries must be at most 10");
-    ensure!(http.backoff_base_ms >= 1, "http.backoff_base_ms must be at least 1");
+    ensure!(
+        http.backoff_base_ms >= 1,
+        "http.backoff_base_ms must be at least 1"
+    );
     ensure!(
         http.backoff_max_ms >= http.backoff_base_ms,
         "http.backoff_max_ms must be >= http.backoff_base_ms"
@@ -725,7 +749,10 @@ fn validate_http(http: &HttpConfig) -> Result<()> {
 }
 
 fn validate_crawl(crawl: &CrawlConfig) -> Result<()> {
-    ensure!((1..=256).contains(&crawl.concurrency), "crawl.concurrency must be between 1 and 256");
+    ensure!(
+        (1..=256).contains(&crawl.concurrency),
+        "crawl.concurrency must be between 1 and 256"
+    );
     ensure!(
         (1..=64).contains(&crawl.per_origin_concurrency),
         "crawl.per_origin_concurrency must be between 1 and 64"
@@ -742,7 +769,10 @@ fn validate_crawl(crawl: &CrawlConfig) -> Result<()> {
         crawl.max_crawl_delay_secs.is_finite() && crawl.max_crawl_delay_secs >= 0.0,
         "crawl.max_crawl_delay_secs must be a non-negative number"
     );
-    ensure!(crawl.max_frontier >= 1, "crawl.max_frontier must be at least 1");
+    ensure!(
+        crawl.max_frontier >= 1,
+        "crawl.max_frontier must be at least 1"
+    );
     Ok(())
 }
 
@@ -753,7 +783,10 @@ fn validate_outputs(output: &OutputConfig) -> Result<PathBuf> {
         output.jsonl.is_some() || output.csv.is_some(),
         "no output configured: pass --output-jsonl and/or --output-csv (or set output.jsonl / output.csv)"
     );
-    ensure!(output.csv.as_deref() != Some(stdout), "CSV output cannot be written to stdout");
+    ensure!(
+        output.csv.as_deref() != Some(stdout),
+        "CSV output cannot be written to stdout"
+    );
     let jsonl_to_stdout = output.jsonl.as_deref() == Some(stdout);
     ensure!(
         !(jsonl_to_stdout && output.checkpoint.is_some()),
@@ -772,23 +805,34 @@ fn validate_outputs(output: &OutputConfig) -> Result<PathBuf> {
                 .as_deref()
                 .filter(|path| *path != stdout)
                 .or(output.csv.as_deref());
-            anchor
-                .and_then(Path::parent)
-                .map_or_else(|| PathBuf::from("failures.jsonl"), |dir| dir.join("failures.jsonl"))
+            anchor.and_then(Path::parent).map_or_else(
+                || PathBuf::from("failures.jsonl"),
+                |dir| dir.join("failures.jsonl"),
+            )
         }
     };
 
     let mut seen = HashSet::new();
     let named = [
-        ("JSONL output", output.jsonl.as_deref().filter(|p| *p != stdout)),
+        (
+            "JSONL output",
+            output.jsonl.as_deref().filter(|p| *p != stdout),
+        ),
         ("CSV output", output.csv.as_deref()),
         ("failures log", Some(failures.as_path())),
         ("checkpoint", output.checkpoint.as_deref()),
     ];
     for (what, path) in named {
         let Some(path) = path else { continue };
-        ensure!(!path.as_os_str().is_empty(), "the {what} path must not be empty");
-        ensure!(!path.is_dir(), "the {what} path {} is a directory", path.display());
+        ensure!(
+            !path.as_os_str().is_empty(),
+            "the {what} path must not be empty"
+        );
+        ensure!(
+            !path.is_dir(),
+            "the {what} path {} is a directory",
+            path.display()
+        );
         ensure!(
             seen.insert(comparable_path(path)),
             "the {what} path {} is also used by another output; every output needs its own file",
@@ -802,7 +846,11 @@ fn validate_outputs(output: &OutputConfig) -> Result<PathBuf> {
 pub(crate) fn comparable_path(path: &Path) -> String {
     let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     let text = absolute.to_string_lossy().into_owned();
-    if cfg!(windows) { text.to_lowercase() } else { text }
+    if cfg!(windows) {
+        text.to_lowercase()
+    } else {
+        text
+    }
 }
 
 fn compile_selector(css: &str, what: &str) -> Result<Selector> {
@@ -838,7 +886,11 @@ fn compile_extract(config: &ExtractConfig) -> Result<Option<ExtractRules>> {
     let mut fields = Vec::with_capacity(config.fields.len());
     for field in &config.fields {
         let rule = compile_field(field)?;
-        ensure!(names.insert(rule.name.clone()), "duplicate field name `{}`", rule.name);
+        ensure!(
+            names.insert(rule.name.clone()),
+            "duplicate field name `{}`",
+            rule.name
+        );
         fields.push(rule);
     }
     Ok(Some(ExtractRules {
@@ -871,18 +923,24 @@ fn compile_field(field: &FieldConfig) -> Result<FieldRule> {
     let kind = match (field.kind, attribute) {
         (None, None) => FieldKind::Text,
         (None | Some(FieldKind::Attribute), Some(_)) => FieldKind::Attribute,
-        (Some(FieldKind::Attribute), None) => bail!("field `{name}`: kind = \"attribute\" requires `attr`"),
+        (Some(FieldKind::Attribute), None) => {
+            bail!("field `{name}`: kind = \"attribute\" requires `attr`")
+        }
         (Some(kind), None) => kind,
-        (Some(_), Some(_)) => bail!("field `{name}`: `attr` can only be used with kind = \"attribute\""),
+        (Some(_), Some(_)) => {
+            bail!("field `{name}`: `attr` can only be used with kind = \"attribute\"")
+        }
     };
     if let Some(attr) = attribute {
-        ensure!(is_attribute_name(attr), "field `{name}`: invalid attribute name `{attr}`");
+        ensure!(
+            is_attribute_name(attr),
+            "field `{name}`: invalid attribute name `{attr}`"
+        );
     }
     let absolute_url = match (kind, field.absolute_url) {
         (FieldKind::Attribute, Some(explicit)) => explicit,
-        (FieldKind::Attribute, None) => {
-            attribute.is_some_and(|a| a.eq_ignore_ascii_case("href") || a.eq_ignore_ascii_case("src"))
-        }
+        (FieldKind::Attribute, None) => attribute
+            .is_some_and(|a| a.eq_ignore_ascii_case("href") || a.eq_ignore_ascii_case("src")),
         (_, Some(true)) => bail!("field `{name}`: absolute_url only applies to attribute fields"),
         (_, _) => false,
     };
@@ -944,7 +1002,11 @@ fn product_token(user_agent: &str) -> String {
 }
 
 fn normalize_domain(domain: &str) -> Result<String> {
-    let normalized = domain.trim().trim_start_matches('.').trim_end_matches('.').to_ascii_lowercase();
+    let normalized = domain
+        .trim()
+        .trim_start_matches('.')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
     ensure!(
         !normalized.is_empty() && !normalized.contains(['/', ':', '@', ' ']),
         "crawl.allowed_domains entry `{domain}` must be a bare domain such as `example.com`"
@@ -968,13 +1030,17 @@ fn parse_proxy(value: &str, scope: ProxyScope, source: &str) -> Result<ProxySpec
     } else {
         format!("http://{value}")
     };
-    let url = Url::parse(&with_scheme).map_err(|err| anyhow!("invalid proxy URL from {source}: {err}"))?;
+    let url = Url::parse(&with_scheme)
+        .map_err(|err| anyhow!("invalid proxy URL from {source}: {err}"))?;
     ensure!(
         matches!(url.scheme(), "http" | "https" | "socks5" | "socks5h"),
         "unsupported proxy scheme `{}` from {source} (use http, https, socks5 or socks5h)",
         url.scheme()
     );
-    ensure!(url.host_str().is_some(), "proxy URL from {source} has no host");
+    ensure!(
+        url.host_str().is_some(),
+        "proxy URL from {source} has no host"
+    );
     Ok(ProxySpec {
         url,
         scope,
@@ -984,7 +1050,11 @@ fn parse_proxy(value: &str, scope: ProxyScope, source: &str) -> Result<ProxySpec
 
 fn resolve_proxies(http: &HttpConfig) -> Result<Vec<ProxySpec>> {
     if let Some(proxy) = &http.proxy {
-        return Ok(vec![parse_proxy(proxy, ProxyScope::All, "--proxy / http.proxy")?]);
+        return Ok(vec![parse_proxy(
+            proxy,
+            ProxyScope::All,
+            "--proxy / http.proxy",
+        )?]);
     }
     if !http.use_env_proxy {
         return Ok(Vec::new());
@@ -1023,9 +1093,11 @@ fn fingerprint(config: &Config, csv_columns: &[String]) -> String {
     })
     .to_string();
     // FNV-1a (64-bit): stable across Rust versions, unlike `DefaultHasher`.
-    let hash = canonical.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
-    });
+    let hash = canonical
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
     format!("{hash:016x}")
 }
 
@@ -1034,8 +1106,10 @@ mod tests {
     use super::*;
 
     fn minimal() -> Config {
-        let mut config = Config::default();
-        config.seeds = vec!["https://example.com/".into()];
+        let mut config = Config {
+            seeds: vec!["https://example.com/".into()],
+            ..Config::default()
+        };
         config.output.jsonl = Some(PathBuf::from("out/items.jsonl"));
         config.http.use_env_proxy = false;
         config
@@ -1054,7 +1128,10 @@ mod tests {
         assert_eq!(settings.robots_token, "rust-scraper");
         assert!(settings.config.crawl.respect_robots);
         assert!(settings.config.crawl.same_domain);
-        assert_eq!(settings.failures_path, PathBuf::from("out").join("failures.jsonl"));
+        assert_eq!(
+            settings.failures_path,
+            PathBuf::from("out").join("failures.jsonl")
+        );
         assert_eq!(settings.csv_columns, ["page_url", "fetched_at"]);
         assert!(settings.extract.is_none());
     }
@@ -1064,11 +1141,17 @@ mod tests {
         let mut config = minimal();
         config.crawl.delay_ms = 100;
         config.crawl.requests_per_sec = Some(2.0);
-        assert_eq!(Settings::from_config(config).unwrap().request_interval, Duration::from_millis(500));
+        assert_eq!(
+            Settings::from_config(config).unwrap().request_interval,
+            Duration::from_millis(500)
+        );
         let mut config = minimal();
         config.crawl.delay_ms = 2000;
         config.crawl.requests_per_sec = Some(10.0);
-        assert_eq!(Settings::from_config(config).unwrap().request_interval, Duration::from_secs(2));
+        assert_eq!(
+            Settings::from_config(config).unwrap().request_interval,
+            Duration::from_secs(2)
+        );
     }
 
     #[test]
@@ -1121,15 +1204,29 @@ mod tests {
         let settings = Settings::from_config(config).unwrap();
         assert_eq!(settings.robots_token, "AcmeBot");
         assert_eq!(settings.config.http.retries, 5);
-        assert_eq!(settings.config.http.timeout_secs, 30, "unset keys keep defaults");
-        assert_eq!(settings.csv_columns, ["page_url", "fetched_at", "title", "link", "price"]);
+        assert_eq!(
+            settings.config.http.timeout_secs, 30,
+            "unset keys keep defaults"
+        );
+        assert_eq!(
+            settings.csv_columns,
+            ["page_url", "fetched_at", "title", "link", "price"]
+        );
         let rules = settings.extract.as_ref().unwrap();
         assert_eq!(rules.fields[0].kind, FieldKind::Attribute);
         assert!(!rules.fields[0].absolute_url);
-        assert!(rules.fields[1].absolute_url, "href attributes resolve to absolute URLs");
+        assert!(
+            rules.fields[1].absolute_url,
+            "href attributes resolve to absolute URLs"
+        );
         assert_eq!(rules.fields[2].kind, FieldKind::Text);
         assert!(settings.pagination_selector.is_some());
-        assert!(settings.net_policy.check_ip("10.1.2.3".parse().unwrap()).is_ok());
+        assert!(
+            settings
+                .net_policy
+                .check_ip("10.1.2.3".parse().unwrap())
+                .is_ok()
+        );
     }
 
     #[test]
@@ -1140,7 +1237,9 @@ mod tests {
         let config: Config = serde_json::from_str(json).unwrap();
         assert_eq!(config.crawl.max_pages, 3);
         let typo = r#"{"crawl": {"max_page": 3}}"#;
-        let err = serde_json::from_str::<Config>(typo).unwrap_err().to_string();
+        let err = serde_json::from_str::<Config>(typo)
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("unknown field `max_page`"), "{err}");
         assert!(toml::from_str::<Config>("[crawl]\nconcurency = 2\n").is_err());
     }
@@ -1203,9 +1302,15 @@ mod tests {
     #[test]
     fn parses_cli_field_specs() {
         let f = parse_field_spec("title=h1.name").unwrap();
-        assert_eq!((f.name.as_str(), f.selector.as_deref(), f.attr.as_deref()), ("title", Some("h1.name"), None));
+        assert_eq!(
+            (f.name.as_str(), f.selector.as_deref(), f.attr.as_deref()),
+            ("title", Some("h1.name"), None)
+        );
         let f = parse_field_spec("link = a.more @href").unwrap();
-        assert_eq!((f.selector.as_deref(), f.attr.as_deref()), (Some("a.more"), Some("href")));
+        assert_eq!(
+            (f.selector.as_deref(), f.attr.as_deref()),
+            (Some("a.more"), Some("href"))
+        );
         let f = parse_field_spec("id=@data-id").unwrap();
         assert_eq!((f.selector, f.attr.as_deref()), (None, Some("data-id")));
         // An @ inside an attribute selector is part of the selector.
@@ -1232,8 +1337,10 @@ mod tests {
             "--output-csv",
             "o.csv",
         ]);
-        let mut config = Config::default();
-        config.seeds = vec!["https://seed.example/".into()];
+        let mut config = Config {
+            seeds: vec!["https://seed.example/".into()],
+            ..Config::default()
+        };
         config.crawl.concurrency = 16;
         cli.apply(&mut config).unwrap();
         assert_eq!(config.seeds.len(), 3);
@@ -1243,7 +1350,12 @@ mod tests {
         assert_eq!(config.extract.fields, vec![FieldConfig::new("title", "h1")]);
         assert_eq!(config.security.allowed_ips, ["127.0.0.1/32"]);
 
-        let bare = Cli::parse_from(["rust-scraper", "--same-domain", "--urls", "https://a.example/"]);
+        let bare = Cli::parse_from([
+            "rust-scraper",
+            "--same-domain",
+            "--urls",
+            "https://a.example/",
+        ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
     }
@@ -1261,7 +1373,12 @@ mod tests {
 
     #[test]
     fn redacts_proxy_credentials() {
-        let proxy = parse_proxy("http://user:secret@proxy.example:3128", ProxyScope::All, "test").unwrap();
+        let proxy = parse_proxy(
+            "http://user:secret@proxy.example:3128",
+            ProxyScope::All,
+            "test",
+        )
+        .unwrap();
         assert_eq!(proxy.redacted(), "http://user:***@proxy.example:3128/");
         let bare = parse_proxy("proxy.example:3128", ProxyScope::Https, "HTTPS_PROXY").unwrap();
         assert_eq!(bare.url.as_str(), "http://proxy.example:3128/");
