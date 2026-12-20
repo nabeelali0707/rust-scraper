@@ -1,0 +1,19 @@
+# Rust build output
+/target
+**/*.rs.bk
+
+# Local crawl outputs and checkpoints (examples in README write here)
+/out/
+*.tmp
+*.part
+
+# Local environment / secrets
+.env
+.env.*
+
+# Editor / OS noise
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
