@@ -272,3 +272,37 @@ record. It makes a crawl auditable: nothing is dropped silently.
 | `too_many_redirects` | The redirect chain exceeded `max_redirects`. |
 | `robots_unreachable` | `robots.txt` could not be fetched, so the origin is treated as disallowed. |
 | `internal` | A worker task failed unexpectedly. |
+
+## Resume and checkpoints
+
+Pass `--resume-state PATH` (or set `output.checkpoint`) to make a crawl
+resumable:
+
+```sh
+rust-scraper --config scraper.toml --resume-state out/state.json
+# ... press Ctrl+C, or lose power ...
+rust-scraper --config scraper.toml --resume-state out/state.json
+```
+
+The first run creates the checkpoint file. Every `checkpoint_interval_secs`
+seconds, and on a graceful shutdown, the crawler writes a checkpoint that holds
+the de-duplication set, the pending frontier (including in-flight pages), the
+counters and the byte offset of every output file. The file is replaced
+atomically (temp file, `fsync`, rename), and each output is `fsync`ed before its
+offset is recorded, so a checkpoint never points past durable data.
+
+Resuming is deterministic. Each output is truncated back to its recorded
+offset, the frontier is restored in its original order, and only pages that were
+not committed are fetched again. Records already written are neither lost nor
+duplicated.
+
+Rules that protect you:
+
+- Outputs cannot change between runs. Resuming with a different `--output-jsonl`,
+  `--output-csv` or extraction schema is an error; delete the checkpoint to
+  start over.
+- The checkpoint must match the running tool version's format.
+- A corrupt checkpoint is an error, never a silent fresh start.
+- You can raise `--max-pages` and resume to continue a crawl that stopped at the
+  page budget.
+- Resuming a finished crawl fetches nothing.
