@@ -113,6 +113,18 @@ pub struct Cli {
     #[arg(long, value_name = "N")]
     pub retries: Option<u32>,
 
+    /// Base delay for retry backoff, in milliseconds [default: 500].
+    #[arg(long, value_name = "MS")]
+    pub backoff_base_ms: Option<u64>,
+
+    /// Maximum delay for retry backoff, in milliseconds [default: 30000].
+    #[arg(long, value_name = "MS")]
+    pub backoff_max_ms: Option<u64>,
+
+    /// Fail a URL when the server asks to retry after more than this many seconds [default: 120].
+    #[arg(long, value_name = "SECS")]
+    pub max_retry_after_secs: Option<u64>,
+
     /// Proxy URL (http, https, socks5, socks5h). Without it, HTTPS_PROXY/HTTP_PROXY/ALL_PROXY are used.
     #[arg(long, value_name = "URL")]
     pub proxy: Option<String>,
@@ -252,6 +264,12 @@ impl Cli {
             self.max_crawl_delay_secs,
         );
         set(&mut config.http.retries, self.retries);
+        set(&mut config.http.backoff_base_ms, self.backoff_base_ms);
+        set(&mut config.http.backoff_max_ms, self.backoff_max_ms);
+        set(
+            &mut config.http.max_retry_after_secs,
+            self.max_retry_after_secs,
+        );
         if self.proxy.is_some() {
             config.http.proxy = self.proxy.clone();
         }
@@ -1492,6 +1510,34 @@ mod tests {
         ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
+    }
+
+    #[test]
+    fn cli_sets_retry_timing() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--retries",
+            "5",
+            "--backoff-base-ms",
+            "100",
+            "--backoff-max-ms",
+            "2000",
+            "--max-retry-after-secs",
+            "30",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(config.http.retries, 5);
+        assert_eq!(config.http.backoff_base_ms, 100);
+        assert_eq!(config.http.backoff_max_ms, 2000);
+        assert_eq!(config.http.max_retry_after_secs, 30);
+
+        let mut config = minimal();
+        config.http.backoff_base_ms = 1000;
+        config.http.backoff_max_ms = 500;
+        assert!(error_of(config).contains("backoff_max_ms"));
     }
 
     #[test]
