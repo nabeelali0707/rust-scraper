@@ -398,3 +398,21 @@ async fn crawl() -> anyhow::Result<()> {
     Ok(())
 }
 ```
+
+## Development
+
+```sh
+cargo build --release   # build the binary
+cargo test              # unit + integration tests
+cargo fmt --check       # formatting
+cargo clippy --all-targets -- -D warnings
+```
+
+The integration tests run against local `axum` mock servers on ephemeral
+ports, so they need no network access. They cover redirects, robots.txt,
+rate limits, page and depth budgets, crawl resume and the CLI contract.
+
+## License
+
+No license file is committed yet. Treat the code as all rights reserved until
+the repository owner adds one.
