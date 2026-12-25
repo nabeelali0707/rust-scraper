@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- CLI and TOML/JSON config with strict validation (unknown keys are errors).
+- Concurrent, per-origin rate-limited crawler with a deterministic,
+  discovery-ordered frontier.
+- `robots.txt` support (RFC 9309), including `Crawl-delay` and
+  `<meta name="robots" content="nofollow">`.
+- SSRF protection: private, loopback, link-local, CGNAT and cloud metadata
+  destinations are blocked before connecting, on every redirect hop too.
+- Retries with exponential backoff and jitter, plus `Retry-After` handling.
+- CSS extraction: text, HTML, attributes, multiple values, required fields,
+  per-page extraction filters and absolute URL resolution.
+- JSON Lines and CSV output, a JSON Lines failures log, and an end-of-run
+  summary.
+- Crash-safe checkpoints: interrupted crawls resume without lost or duplicated
+  records.
+- Integration test suite that runs against local mock servers.
