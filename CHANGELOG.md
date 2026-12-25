@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - CLI and TOML/JSON config with strict validation (unknown keys are errors).
+- Seed URLs can be read from a text file with `--urls-file`.
 - Concurrent, per-origin rate-limited crawler with a deterministic,
   discovery-ordered frontier.
 - `robots.txt` support (RFC 9309), including `Crawl-delay` and
