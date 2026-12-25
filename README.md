@@ -93,3 +93,20 @@ the effective configuration as TOML.
 | `-v, --verbose` | off | More logs: `-v` debug, `-vv` trace. |
 | `-q, --quiet` | off | Only log warnings and errors. |
 | `--log-json` | off | Emit logs as JSON lines on stderr. |
+
+### Crawl scope and politeness
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--max-pages N` | `100` | Maximum pages fetched. Redirect hops and `robots.txt` are not counted. |
+| `--max-depth N` | `0` | Link hops from the seeds. `0` fetches seeds and pagination only. |
+| `--concurrency N` | `8` | Maximum concurrent requests overall. |
+| `--per-origin-concurrency N` | `2` | Maximum concurrent requests to one origin. |
+| `--delay-ms MS` | `500` | Minimum delay between requests to the same origin. |
+| `--requests-per-sec RATE` | — | Maximum requests per second per origin. The stricter of this and `--delay-ms` wins. |
+| `--same-domain BOOL` | `true` | Only follow links on the seeds' domains. Pass `--same-domain=false` to allow any domain. |
+| `--include REGEX` | — | Follow only links whose URL matches. Repeatable. |
+| `--exclude REGEX` | — | Never follow links whose URL matches. Repeatable. |
+| `--next-selector CSS` | — | Selector for the "next page" link (pagination, followed at the same depth). |
+| `--ignore-robots` | off | Do not fetch or obey `robots.txt`. Only for sites you are authorized to test. |
+| `--user-agent UA` | `rust-scraper/<version> (+repository URL)` | One descriptive identity, never rotated. |
