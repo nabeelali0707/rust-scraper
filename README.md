@@ -1,5 +1,7 @@
 # rust-scraper
 
+[![CI](https://github.com/nabeelali0707/rust-scraper/actions/workflows/ci.yml/badge.svg)](https://github.com/nabeelali0707/rust-scraper/actions/workflows/ci.yml)
+
 A fast, polite, fault-tolerant async web scraper CLI written in Rust.
 
 `rust-scraper` fetches a set of seed URLs, optionally follows same-domain links
