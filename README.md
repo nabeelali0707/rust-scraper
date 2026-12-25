@@ -144,6 +144,7 @@ attribute of the item element itself.
 | `--resume-state PATH` | — | Checkpoint file. Created if missing; an interrupted crawl resumes from it. |
 | `--checkpoint-interval-secs SECS` | `10` | Seconds between checkpoints. |
 | `--csv-list-separator TEXT` | `" | "` | Separator that joins multi-valued fields in CSV cells. |
+| `--csv-escape-formulas BOOL` | `true` | Prefix risky cells with `'` to block spreadsheet formula injection. |
 
 At least one of `--output-jsonl` and `--output-csv` is required. Existing files
 are not replaced unless you pass `--overwrite`. Stdout cannot be combined with
