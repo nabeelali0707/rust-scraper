@@ -108,6 +108,7 @@ the effective configuration as TOML.
 | `--requests-per-sec RATE` | — | Maximum requests per second per origin. The stricter of this and `--delay-ms` wins. |
 | `--same-domain BOOL` | `true` | Only follow links on the seeds' domains. Pass `--same-domain=false` to allow any domain. |
 | `--allowed-domain DOMAIN` | — | Extra domain (and its subdomains) that links may lead to. Repeatable. |
+| `--link-selector CSS` | `a[href], area[href]` | CSS selector for link discovery. |
 | `--include REGEX` | — | Follow only links whose URL matches. Repeatable. |
 | `--exclude REGEX` | — | Never follow links whose URL matches. Repeatable. |
 | `--next-selector CSS` | — | Selector for the "next page" link (pagination, followed at the same depth). |
