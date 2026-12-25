@@ -141,6 +141,10 @@ pub struct Cli {
     #[arg(long, value_name = "UA")]
     pub user_agent: Option<String>,
 
+    /// Product token matched against robots.txt groups [default: the User-Agent up to the first `/`].
+    #[arg(long, value_name = "TOKEN")]
+    pub robots_token: Option<String>,
+
     /// CSS selector for repeated items; each match yields one record.
     #[arg(long, value_name = "SELECTOR")]
     pub item: Option<String>,
@@ -243,6 +247,9 @@ impl Cli {
             config.http.cookies = false;
         }
         set(&mut config.http.user_agent, self.user_agent.clone());
+        if self.robots_token.is_some() {
+            config.http.robots_token = self.robots_token.clone();
+        }
         if self.item.is_some() {
             config.extract.item = self.item.clone();
         }
@@ -1453,6 +1460,36 @@ mod tests {
         ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
+    }
+
+    #[test]
+    fn cli_can_set_the_robots_token() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--user-agent",
+            "Generic/1.0",
+            "--robots-token",
+            "AcmeBot",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(
+            Settings::from_config(config).unwrap().robots_token,
+            "AcmeBot"
+        );
+
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--robots-token",
+            "not a token",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert!(error_of(config).contains("robots token"));
     }
 
     #[test]
