@@ -827,6 +827,9 @@ mod tests {
         assert_eq!(escape_formula("-5.00".into()), "-5.00");
         assert_eq!(escape_formula("+12%".into()), "+12%");
         assert_eq!(escape_formula("plain text".into()), "plain text");
+        assert_eq!(escape_formula("\t=1+1".into()), "'\t=1+1");
+        assert_eq!(escape_formula("\r=1+1".into()), "'\r=1+1");
+        assert_eq!(escape_formula("".into()), "");
     }
 
     #[test]
