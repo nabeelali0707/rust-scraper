@@ -87,6 +87,7 @@ the effective configuration as TOML.
 | Flag | Default | Meaning |
 |---|---|---|
 | `--urls URL...` | — | Seed URLs. Repeat the flag or pass several values. |
+| `--urls-file PATH` | — | Read seed URLs from a text file: one URL per line, `#` starts a comment. |
 | `-c, --config PATH` | — | Scraper config file (`.toml` or `.json`). |
 | `--print-config` | off | Print the effective config as TOML and exit. |
 | `--overwrite` | off | Replace existing output files instead of refusing to start. |
