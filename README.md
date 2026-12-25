@@ -202,12 +202,18 @@ seeds = ["https://books.toscrape.com/"]
 
 [http]
 user_agent = "AcmeBot/2.0 (+https://acme.example/bot)"
+robots_token = "AcmeBot"            # optional; default is the UA up to the first '/'
 timeout_secs = 30
+connect_timeout_secs = 10
 max_body_bytes = 5_242_880
 max_redirects = 5
 retries = 3
+backoff_base_ms = 500
+backoff_max_ms = 30_000
+max_retry_after_secs = 120
 proxy = "http://proxy.example:3128"   # optional
 use_env_proxy = true
+cookies = true
 accept_content_types = ["text/html", "application/xhtml+xml"]
 
 [crawl]
@@ -227,6 +233,7 @@ max_frontier = 100_000
 selector = "a[href], area[href]"
 include = ['/catalogue/']
 exclude = ['/category/']
+skip_extensions = ["pdf", "zip", "png", "jpg"]  # never requested
 respect_nofollow = true
 
 [pagination]
