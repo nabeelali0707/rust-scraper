@@ -1,0 +1,4 @@
+# Seed URLs for --urls-file: one URL per line.
+# Blank lines and lines that start with '#' are ignored.
+https://books.toscrape.com/
+https://quotes.toscrape.com/
