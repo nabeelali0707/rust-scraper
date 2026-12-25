@@ -491,6 +491,28 @@ the pending pages without losing or duplicating a record.
 HTML parsing runs on blocking threads and returns owned strings and URLs, so
 nothing borrowed from the parser crosses back into async code.
 
+## Security
+
+The crawler treats every URL as untrusted, including redirect targets and links
+found in HTML.
+
+- Only `http` and `https` are fetched. URLs with embedded credentials are
+  refused.
+- Ports that browsers block (SMTP, SSH, DNS, Redis, ... — the WHATWG "bad port"
+  list) are refused, which stops cross-protocol requests.
+- Loopback, RFC 1918, CGNAT, link-local, unique-local, multicast and
+  documentation ranges are blocked by default. Single-label and known local
+  host names (`localhost`, `*.internal`, `*.lan`, ...) are blocked too.
+- DNS answers are validated, so a public name that resolves to a private address
+  is refused. The peer address is checked again after connecting.
+- Cloud metadata endpoints (`169.254.169.254`, `fd00:ec2::254`, Alibaba, Azure,
+  Oracle, ...) stay blocked even with `--allow-private-networks`. Only an
+  explicit `--allow-ip` entry can open one.
+- CSV cells that a spreadsheet would evaluate as formulas are escaped.
+- Proxy passwords are redacted in logs.
+- Outputs are never replaced without `--overwrite`, and a checkpoint never points
+  past durable data.
+
 ## Limitations
 
 - No JavaScript rendering. Only the HTML the server returns is parsed. For
