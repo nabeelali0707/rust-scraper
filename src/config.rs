@@ -95,6 +95,10 @@ pub struct Cli {
     #[arg(long = "allowed-domain", value_name = "DOMAIN")]
     pub allowed_domains: Vec<String>,
 
+    /// Skip origins whose robots.txt asks for a longer Crawl-delay, in seconds [default: 60].
+    #[arg(long, value_name = "SECS")]
+    pub max_crawl_delay_secs: Option<f64>,
+
     /// Only follow links on the seeds' domains [default: true]. Use --same-domain=false to allow any domain.
     #[arg(
         long,
@@ -243,6 +247,10 @@ impl Cli {
         set(&mut config.crawl.max_frontier, self.max_frontier);
         set(&mut config.crawl.max_depth, self.max_depth);
         set(&mut config.crawl.same_domain, self.same_domain);
+        set(
+            &mut config.crawl.max_crawl_delay_secs,
+            self.max_crawl_delay_secs,
+        );
         set(&mut config.http.retries, self.retries);
         if self.proxy.is_some() {
             config.http.proxy = self.proxy.clone();
@@ -1484,6 +1492,24 @@ mod tests {
         ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
+    }
+
+    #[test]
+    fn cli_sets_the_robots_crawl_delay_limit() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--max-crawl-delay-secs",
+            "2.5",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(config.crawl.max_crawl_delay_secs, 2.5);
+
+        let mut config = minimal();
+        config.crawl.max_crawl_delay_secs = -1.0;
+        assert!(error_of(config).contains("crawl.max_crawl_delay_secs"));
     }
 
     #[test]
