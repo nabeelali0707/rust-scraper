@@ -417,6 +417,37 @@ async fn crawl() -> anyhow::Result<()> {
 }
 ```
 
+## Troubleshooting
+
+**The crawl found no records.** Read the failures log: `parse_miss` means the
+page loaded but the selectors did not match. Check the item selector and field
+selectors against the real HTML, and check `extract.pages` if you set it.
+
+**A local page is blocked by the network policy.** Private addresses are blocked
+by default. Add `--allow-ip 127.0.0.1/32` (or the exact address you need). Do not
+widen the range more than necessary.
+
+**Pages are skipped as `robots_disallowed`.** The site's `robots.txt` forbids
+them. That is the crawler working as intended: ask the site owner or find another
+source. `--ignore-robots` is only for sites you own or are authorized to test.
+
+**The crawl stops at "page budget reached".** Raise `--max-pages` and run again
+with the same `--resume-state` and outputs; the crawl continues where it stopped.
+
+**"The JSONL output already exists".** Pass `--overwrite` for a fresh crawl, or
+`--resume-state` to continue the earlier one.
+
+**"Checkpoint was written with different extraction/output settings".** The
+field list or output files changed. Use the original settings, or delete the
+checkpoint and start a fresh crawl.
+
+**The crawl is slower than expected.** The per-origin delay (or the site's
+`Crawl-delay`) is the limit. More concurrency helps only across many origins; it
+will not make one origin faster, and it should not be used to bypass a limit.
+
+**Links are skipped.** Check `links.include` / `links.exclude`, the
+`skip_extensions` list (`.pdf`, `.zip`, images, ...) and `crawl.allowed_domains`.
+
 ## How it works
 
 One coordinator task owns all crawl state: the frontier, the set of seen URLs,
