@@ -1,0 +1,53 @@
+# Scrape a local development server.
+#
+#   cargo run -- --config examples/local-dev.toml
+#
+# Loopback and private addresses are blocked by default, so this config allows
+# 127.0.0.1 explicitly. Keep the allow list narrow: a wider range would also
+# permit other local services. Cloud metadata endpoints stay blocked even then.
+#
+# Politeness is relaxed for a server you run yourself: no per-origin delay and
+# robots.txt is still obeyed unless you pass --ignore-robots.
+
+seeds = ["http://127.0.0.1:3000/"]
+
+[http]
+user_agent = "rust-scraper-dev/0.1 (local development)"
+timeout_secs = 10
+connect_timeout_secs = 2
+max_body_bytes = 1_048_576        # 1 MiB is enough for local pages
+
+[crawl]
+max_pages = 50
+max_depth = 2                     # follow links two hops from the start page
+concurrency = 4
+per_origin_concurrency = 2
+delay_ms = 0                      # no delay: the server is local
+same_domain = true
+respect_robots = true
+
+[links]
+exclude = ['/logout', '/admin/']
+
+[extract]
+# One record per page: title, main heading and the canonical link.
+[[extract.fields]]
+name = "title"
+selector = "title"
+
+[[extract.fields]]
+name = "heading"
+selector = "h1"
+
+[[extract.fields]]
+name = "canonical"
+selector = "link[rel=canonical]"
+attr = "href"
+
+[output]
+jsonl = "out/local.jsonl"
+csv = "out/local.csv"
+checkpoint = "out/local-state.json"
+
+[security]
+allowed_ips = ["127.0.0.1/32"]
