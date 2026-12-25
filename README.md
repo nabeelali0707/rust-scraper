@@ -123,3 +123,31 @@ the effective configuration as TOML.
 store an attribute instead (`link='h3 a@href'`). `href` and `src` values are
 resolved to absolute URLs. Omit the selector (`id=@data-id`) to read an
 attribute of the item element itself.
+
+### Output and resume
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--output-jsonl PATH` | — | JSON Lines output. `-` streams records on stdout. |
+| `--output-csv PATH` | — | CSV output. Cannot be stdout. |
+| `--failures PATH` | `failures.jsonl` next to the first output file | Where failed URLs are logged. |
+| `--resume-state PATH` | — | Checkpoint file. Created if missing; an interrupted crawl resumes from it. |
+
+At least one of `--output-jsonl` and `--output-csv` is required. Existing files
+are not replaced unless you pass `--overwrite`. Stdout cannot be combined with
+`--resume-state`, because stdout cannot be rewound.
+
+### HTTP and network safety
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--retries N` | `3` | Retries for network errors, `408`, `425`, `429` and `5xx`. |
+| `--timeout-secs SECS` | `30` | Total timeout per request. |
+| `--max-redirects N` | `5` | Redirects followed from one URL. Every hop is re-checked. |
+| `--max-body-bytes BYTES` | `5242880` | Larger responses are aborted while streaming. |
+| `--proxy URL` | — | `http`, `https`, `socks5` or `socks5h` proxy. Without it, `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` are used. |
+| `--allow-ip CIDR` | — | Allow an IP or CIDR that is otherwise blocked (e.g. `127.0.0.1/32`). Repeatable. |
+| `--allow-private-networks` | off | Allow loopback and private networks. Cloud metadata endpoints stay blocked. |
+
+Private destinations are blocked by default. To scrape a local development
+server, pass `--allow-ip 127.0.0.1/32`.
