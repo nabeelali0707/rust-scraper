@@ -151,3 +151,85 @@ are not replaced unless you pass `--overwrite`. Stdout cannot be combined with
 
 Private destinations are blocked by default. To scrape a local development
 server, pass `--allow-ip 127.0.0.1/32`.
+
+## Configuration file
+
+A config file is TOML or JSON. Unknown keys are rejected, so a typo fails loudly
+instead of being silently ignored. Every key has a default; the schema mirrors
+the flag groups above.
+
+```toml
+seeds = ["https://books.toscrape.com/"]
+
+[http]
+user_agent = "AcmeBot/2.0 (+https://acme.example/bot)"
+timeout_secs = 30
+max_body_bytes = 5_242_880
+max_redirects = 5
+retries = 3
+proxy = "http://proxy.example:3128"   # optional
+use_env_proxy = true
+accept_content_types = ["text/html", "application/xhtml+xml"]
+
+[crawl]
+max_pages = 60
+max_depth = 1
+concurrency = 8
+per_origin_concurrency = 2
+delay_ms = 1000
+requests_per_sec = 1.0               # optional; stricter than delay_ms wins
+same_domain = true
+allowed_domains = ["cdn.example.com"] # extra domains links may lead to
+respect_robots = true
+max_crawl_delay_secs = 60
+max_frontier = 100_000
+
+[links]
+selector = "a[href], area[href]"
+include = ['/catalogue/']
+exclude = ['/category/']
+respect_nofollow = true
+
+[pagination]
+selector = "li.next > a"
+max_hops = 100
+
+[extract]
+item = "article.product_pod"
+pages = ['/catalogue/']
+
+[[extract.fields]]
+name = "title"
+selector = "h3 a"
+attr = "title"
+required = true
+
+[[extract.fields]]
+name = "link"
+selector = "h3 a"
+attr = "href"
+
+[[extract.fields]]
+name = "tags"
+selector = ".tags a"
+multiple = true
+
+[output]
+jsonl = "out/books.jsonl"
+csv = "out/books.csv"
+failures = "out/failures.jsonl"
+checkpoint = "out/books-state.json"
+checkpoint_interval_secs = 10
+csv_list_separator = " | "
+csv_escape_formulas = true
+
+[security]
+allow_private_networks = false
+allowed_ips = ["127.0.0.1/32"]
+```
+
+A field accepts `text` (default), `html`, `inner_html` or `attribute`. `attr`
+implies `attribute`; `absolute_url` overrides URL resolution for attribute
+fields. `required` drops items that miss the field and counts them as invalid.
+`multiple` collects every match into a JSON array (CSV cells join them with
+`csv_list_separator`).
