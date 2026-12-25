@@ -55,6 +55,19 @@ fn help_documents_the_required_flags() {
         "--output-csv",
         "--resume-state",
         "--ignore-robots",
+        "--urls-file",
+        "--stats-json",
+        "--max-frontier",
+        "--robots-token",
+        "--no-cookies",
+        "--connect-timeout-secs",
+        "--allowed-domain",
+        "--link-selector",
+        "--max-pagination-hops",
+        "--respect-nofollow",
+        "--max-crawl-delay-secs",
+        "--checkpoint-interval-secs",
+        "--csv-list-separator",
     ] {
         assert!(help.contains(flag), "--help does not mention {flag}");
     }
@@ -185,10 +198,7 @@ fn prints_the_effective_configuration() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn writes_stats_json_at_the_end_of_the_crawl() {
     let site = MockSite::start().await;
-    site.html(
-        "/",
-        page("Stats", "<h1>Stats</h1><a href=\"/two\">two</a>"),
-    );
+    site.html("/", page("Stats", "<h1>Stats</h1><a href=\"/two\">two</a>"));
     site.html("/two", page("Two", "<h1>Two</h1>"));
     let dir = tempfile::tempdir().unwrap();
     let jsonl = dir.path().join("items.jsonl");
