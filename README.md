@@ -352,3 +352,49 @@ the `AcmeBot` group).
 - Redirect hops are checked against `robots.txt` as well as the target's scope.
 
 Use `--ignore-robots` only on sites you are authorized to test.
+
+## Recipes
+
+Scrape one page and stream JSON Lines through a pipe:
+
+```sh
+rust-scraper --urls https://example.com/ \
+  --field title=h1 --field description='meta[name=description]@content' \
+  --output-jsonl - | jq -c .
+```
+
+Scrape a local development server (private addresses are blocked by default):
+
+```sh
+rust-scraper --urls http://127.0.0.1:3000/ --allow-ip 127.0.0.1/32 \
+  --max-depth 2 --delay-ms 0 --field title=h1 --output-csv out/local.csv
+```
+
+Crawl only blog posts and never category pages, keeping the same output files
+across runs:
+
+```sh
+rust-scraper --urls https://blog.example/ --max-depth 3 \
+  --include '/posts/' --exclude '/category/' \
+  --item article.post --field title=h2 --field link='h2 a@href' \
+  --output-jsonl out/posts.jsonl --resume-state out/posts-state.json
+```
+
+Use the crawler as a library:
+
+```rust
+use rust_scraper::{Config, Crawler, FieldConfig, Settings};
+use tokio_util::sync::CancellationToken;
+
+async fn crawl() -> anyhow::Result<()> {
+    let mut config = Config::default();
+    config.seeds = vec!["https://example.com/".into()];
+    config.extract.fields = vec![FieldConfig::new("title", "h1").required()];
+    config.output.jsonl = Some("out/items.jsonl".into());
+    let report = Crawler::new(Settings::from_config(config)?)
+        .run(CancellationToken::new())
+        .await?;
+    println!("{}", report.summary());
+    Ok(())
+}
+```
