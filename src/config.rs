@@ -133,6 +133,10 @@ pub struct Cli {
     #[arg(long, value_name = "PATH")]
     pub resume_state: Option<PathBuf>,
 
+    /// Seconds between checkpoints [default: 10].
+    #[arg(long, value_name = "SECS")]
+    pub checkpoint_interval_secs: Option<u64>,
+
     /// Do not fetch or obey robots.txt. Only for sites you are authorized to test.
     #[arg(long)]
     pub ignore_robots: bool,
@@ -248,6 +252,10 @@ impl Cli {
         set_path(&mut config.output.failures, &self.failures);
         set_path(&mut config.output.stats_json, &self.stats_json);
         set_path(&mut config.output.checkpoint, &self.resume_state);
+        set(
+            &mut config.output.checkpoint_interval_secs,
+            self.checkpoint_interval_secs,
+        );
         if self.ignore_robots {
             config.crawl.respect_robots = false;
         }
@@ -1476,6 +1484,26 @@ mod tests {
         ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
+    }
+
+    #[test]
+    fn cli_sets_the_checkpoint_interval() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--resume-state",
+            "state.json",
+            "--checkpoint-interval-secs",
+            "30",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(config.output.checkpoint_interval_secs, 30);
+
+        let mut config = minimal();
+        config.output.checkpoint_interval_secs = 0;
+        assert!(error_of(config).contains("checkpoint_interval_secs"));
     }
 
     #[test]
