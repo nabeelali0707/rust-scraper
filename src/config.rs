@@ -230,6 +230,10 @@ pub struct Cli {
     #[arg(long, value_name = "BYTES")]
     pub max_body_bytes: Option<u64>,
 
+    /// MIME type to parse. Repeatable; replaces the default list.
+    #[arg(long = "accept-content-type", value_name = "MIME")]
+    pub accept_content_types: Vec<String>,
+
     /// Maximum redirects followed from one URL [default: 5].
     #[arg(long, value_name = "N")]
     pub max_redirects: Option<u32>,
@@ -360,6 +364,13 @@ impl Cli {
             .pages
             .extend(self.extract_pages.iter().cloned());
         set(&mut config.http.max_body_bytes, self.max_body_bytes);
+        if !self.accept_content_types.is_empty() {
+            config.http.accept_content_types = self
+                .accept_content_types
+                .iter()
+                .map(|mime| mime.trim().to_owned())
+                .collect();
+        }
         set(&mut config.http.max_redirects, self.max_redirects);
         set(&mut config.http.timeout_secs, self.timeout_secs);
         set(
@@ -1554,6 +1565,26 @@ mod tests {
         ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
+    }
+
+    #[test]
+    fn cli_replaces_the_accepted_content_types() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--accept-content-type",
+            "application/xhtml+xml",
+            "--accept-content-type",
+            " text/html ",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(
+            config.http.accept_content_types,
+            ["application/xhtml+xml", "text/html"]
+        );
+        assert!(Settings::from_config(config).is_ok());
     }
 
     #[test]
