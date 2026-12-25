@@ -336,3 +336,19 @@ The crawl always prints a summary to stderr, even with `-q`:
 
 A failed URL is not a fatal error: it is logged and the crawl continues. Use the
 summary and the failures log, not the exit code, to judge data quality.
+
+## robots.txt and politeness
+
+`robots.txt` is fetched once per origin, cached for the run, and matched
+according to RFC 9309. The product token comes from `http.robots_token` or, by
+default, from the `User-Agent` up to the first `/` (`AcmeBot/2.0 (...)` matches
+the `AcmeBot` group).
+
+- A disallowed URL is skipped and counted under `robots_disallowed`.
+- A `Crawl-delay` longer than `crawl.max_crawl_delay_secs` skips the origin.
+- `<meta name="robots" content="nofollow">` stops link discovery on that page.
+- A missing `robots.txt` allows the origin; an unreachable one disallows it
+  (`robots_unreachable` in the failures log).
+- Redirect hops are checked against `robots.txt` as well as the target's scope.
+
+Use `--ignore-robots` only on sites you are authorized to test.
