@@ -83,6 +83,10 @@ pub struct Cli {
     #[arg(long, value_name = "N")]
     pub max_pages: Option<u64>,
 
+    /// Maximum queued URLs; further discovered links are dropped [default: 100000].
+    #[arg(long, value_name = "N")]
+    pub max_frontier: Option<usize>,
+
     /// How many link hops to follow from the seeds; 0 = seeds (and pagination) only [default: 0].
     #[arg(long, value_name = "N")]
     pub max_depth: Option<u32>,
@@ -220,6 +224,7 @@ impl Cli {
             config.crawl.requests_per_sec = self.requests_per_sec;
         }
         set(&mut config.crawl.max_pages, self.max_pages);
+        set(&mut config.crawl.max_frontier, self.max_frontier);
         set(&mut config.crawl.max_depth, self.max_depth);
         set(&mut config.crawl.same_domain, self.same_domain);
         set(&mut config.http.retries, self.retries);
@@ -1448,6 +1453,31 @@ mod tests {
         ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
+    }
+
+    #[test]
+    fn cli_sets_crawl_limits() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--max-frontier",
+            "500",
+        ]);
+        let mut config = Config::default();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(config.crawl.max_frontier, 500);
+
+        let mut config = Config::default();
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--max-frontier",
+            "0",
+        ]);
+        cli.apply(&mut config).unwrap();
+        assert!(error_of(config).contains("crawl.max_frontier"));
     }
 
     #[test]
