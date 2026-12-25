@@ -294,6 +294,24 @@ record. It makes a crawl auditable: nothing is dropped silently.
 | `robots_unreachable` | `robots.txt` could not be fetched, so the origin is treated as disallowed. |
 | `internal` | A worker task failed unexpectedly. |
 
+With `--stats-json PATH` the same numbers are written as one JSON object at the
+end of the run, for automation:
+
+```json
+{
+  "tool_version": "0.1.0",
+  "status": "page_budget_reached",
+  "resumed": false,
+  "pending": 37,
+  "elapsed_secs": 62.4,
+  "failures_path": "out/failures.jsonl",
+  "checkpoint_path": "out/state.json",
+  "stats": {"pages_fetched": 60, "records_extracted": 58, "pages_failed": 2}
+}
+```
+
+`status` is `completed`, `page_budget_reached` or `interrupted`.
+
 ## Resume and checkpoints
 
 Pass `--resume-state PATH` (or set `output.checkpoint`) to make a crawl
