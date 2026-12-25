@@ -138,6 +138,7 @@ attribute of the item element itself.
 | `--failures PATH` | `failures.jsonl` next to the first output file | Where failed URLs are logged. |
 | `--stats-json PATH` | — | Write the end-of-run statistics as one JSON object. |
 | `--resume-state PATH` | — | Checkpoint file. Created if missing; an interrupted crawl resumes from it. |
+| `--checkpoint-interval-secs SECS` | `10` | Seconds between checkpoints. |
 
 At least one of `--output-jsonl` and `--output-csv` is required. Existing files
 are not replaced unless you pass `--overwrite`. Stdout cannot be combined with
