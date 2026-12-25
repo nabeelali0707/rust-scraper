@@ -75,3 +75,21 @@ rust-scraper --config examples/scraper.toml
 
 See [`examples/scraper.toml`](examples/scraper.toml) for a commented config that
 crawls <https://books.toscrape.com> (a site built for scraping practice).
+
+## Command-line reference
+
+Every flag maps to a config-file key, and CLI flags override the file. Run
+`rust-scraper --help` for the full list, or `rust-scraper --print-config` to see
+the effective configuration as TOML.
+
+### Input and general
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--urls URL...` | — | Seed URLs. Repeat the flag or pass several values. |
+| `-c, --config PATH` | — | Scraper config file (`.toml` or `.json`). |
+| `--print-config` | off | Print the effective config as TOML and exit. |
+| `--overwrite` | off | Replace existing output files instead of refusing to start. |
+| `-v, --verbose` | off | More logs: `-v` debug, `-vv` trace. |
+| `-q, --quiet` | off | Only log warnings and errors. |
+| `--log-json` | off | Emit logs as JSON lines on stderr. |
