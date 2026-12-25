@@ -251,3 +251,24 @@ Missing values are empty cells. Cells that a spreadsheet would evaluate as a
 formula (`=`, `+`, `-`, `@`, tab, carriage return) get a leading `'` unless the
 value is numeric, which blocks formula injection (CWE-1236). Set
 `csv_escape_formulas = false` to disable this.
+
+## Failures log
+
+The failures log is JSON Lines too, one entry per URL that did not produce a
+record. It makes a crawl auditable: nothing is dropped silently.
+
+```json
+{"url":"https://example.com/broken","kind":"http_status","status":503,"reason":"HTTP 503 Service Unavailable","attempts":4,"depth":1,"parent":"https://example.com/","timestamp":"2026-01-01T12:00:05Z"}
+```
+
+| `kind` | Meaning |
+|---|---|
+| `network` | Timeout, connection error, DNS failure or truncated body. |
+| `http_status` | A non-2xx response after retries. |
+| `parse_miss` | The page was fetched but the rules produced no valid record. |
+| `invalid_url` | Malformed seed URL or redirect `Location`. |
+| `blocked` | Refused by the network policy (SSRF protection). |
+| `body_too_large` | The response exceeded `max_body_bytes`. |
+| `too_many_redirects` | The redirect chain exceeded `max_redirects`. |
+| `robots_unreachable` | `robots.txt` could not be fetched, so the origin is treated as disallowed. |
+| `internal` | A worker task failed unexpectedly. |
