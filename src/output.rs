@@ -553,6 +553,20 @@ impl CrawlReport {
                     String::new()
                 }
             ),
+            format!(
+                "  links queued       {}{}{}",
+                s.links_enqueued,
+                if s.links_invalid > 0 {
+                    format!(" ({} invalid skipped)", s.links_invalid)
+                } else {
+                    String::new()
+                },
+                if s.links_dropped > 0 {
+                    format!(" ({} dropped at the frontier cap)", s.links_dropped)
+                } else {
+                    String::new()
+                }
+            ),
             format!("  redirects followed {}", s.redirects_followed),
             format!("  retries            {}", s.retries),
             format!("  downloaded         {}", human_bytes(s.bytes_downloaded)),
@@ -841,6 +855,41 @@ mod tests {
         assert_eq!(stats["stats"]["pages_fetched"], 3);
         assert_eq!(stats["stats"]["records_extracted"], 5);
         assert!(stats["checkpoint_path"].is_null());
+    }
+
+    #[test]
+    fn summary_reports_link_and_failure_counts() {
+        let report = CrawlReport {
+            status: CrawlStatus::Completed,
+            stats: RunStats {
+                pages_fetched: 4,
+                links_enqueued: 9,
+                links_invalid: 2,
+                links_dropped: 1,
+                pages_failed: 1,
+                ..RunStats::default()
+            },
+            elapsed: Duration::from_secs(1),
+            pending: 0,
+            resumed: false,
+            failures_path: PathBuf::from("out/failures.jsonl"),
+            checkpoint_path: None,
+        };
+        let summary = report.summary();
+        assert!(
+            summary.contains("status             completed"),
+            "{summary}"
+        );
+        assert!(
+            summary.contains(
+                "links queued       9 (2 invalid skipped) (1 dropped at the frontier cap)"
+            ),
+            "{summary}"
+        );
+        assert!(
+            summary.contains("failures log       out/failures.jsonl"),
+            "{summary}"
+        );
     }
 
     #[test]
