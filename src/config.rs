@@ -129,6 +129,10 @@ pub struct Cli {
     #[arg(long)]
     pub ignore_robots: bool,
 
+    /// Do not store cookies between requests.
+    #[arg(long)]
+    pub no_cookies: bool,
+
     /// User-Agent header: one descriptive identity, never rotated.
     #[arg(long, value_name = "UA")]
     pub user_agent: Option<String>,
@@ -229,6 +233,9 @@ impl Cli {
         set_path(&mut config.output.checkpoint, &self.resume_state);
         if self.ignore_robots {
             config.crawl.respect_robots = false;
+        }
+        if self.no_cookies {
+            config.http.cookies = false;
         }
         set(&mut config.http.user_agent, self.user_agent.clone());
         if self.item.is_some() {
@@ -1441,6 +1448,20 @@ mod tests {
         ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
+    }
+
+    #[test]
+    fn cli_can_disable_the_cookie_store() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--no-cookies",
+        ]);
+        let mut config = Config::default();
+        assert!(config.http.cookies);
+        cli.apply(&mut config).unwrap();
+        assert!(!config.http.cookies);
     }
 
     #[test]
