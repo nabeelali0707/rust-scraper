@@ -162,6 +162,7 @@ are not replaced unless you pass `--overwrite`. Stdout cannot be combined with
 | `--connect-timeout-secs SECS` | `10` | Connection timeout per request. |
 | `--max-redirects N` | `5` | Redirects followed from one URL. Every hop is re-checked. |
 | `--max-body-bytes BYTES` | `5242880` | Larger responses are aborted while streaming. |
+| `--accept-content-type MIME` | `text/html`, `application/xhtml+xml` | MIME types to parse. Repeatable; replaces the default list. |
 | `--proxy URL` | — | `http`, `https`, `socks5` or `socks5h` proxy. Without it, `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` are used. |
 | `--allow-ip CIDR` | — | Allow an IP or CIDR that is otherwise blocked (e.g. `127.0.0.1/32`). Repeatable. |
 | `--allow-private-networks` | off | Allow loopback and private networks. Cloud metadata endpoints stay blocked. |
