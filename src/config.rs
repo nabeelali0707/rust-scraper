@@ -117,6 +117,10 @@ pub struct Cli {
     #[arg(long, value_name = "PATH")]
     pub failures: Option<PathBuf>,
 
+    /// Write the end-of-run statistics as JSON.
+    #[arg(long, value_name = "PATH")]
+    pub stats_json: Option<PathBuf>,
+
     /// Checkpoint file. Created if missing; an interrupted crawl resumes from it.
     #[arg(long, value_name = "PATH")]
     pub resume_state: Option<PathBuf>,
@@ -221,6 +225,7 @@ impl Cli {
         set_path(&mut config.output.jsonl, &self.output_jsonl);
         set_path(&mut config.output.csv, &self.output_csv);
         set_path(&mut config.output.failures, &self.failures);
+        set_path(&mut config.output.stats_json, &self.stats_json);
         set_path(&mut config.output.checkpoint, &self.resume_state);
         if self.ignore_robots {
             config.crawl.respect_robots = false;
@@ -549,6 +554,8 @@ pub struct OutputConfig {
     pub jsonl: Option<PathBuf>,
     pub csv: Option<PathBuf>,
     pub failures: Option<PathBuf>,
+    /// Machine-readable end-of-run statistics (`--stats-json`).
+    pub stats_json: Option<PathBuf>,
     /// Checkpoint file (`--resume-state`).
     pub checkpoint: Option<PathBuf>,
     pub checkpoint_interval_secs: u64,
@@ -565,6 +572,7 @@ impl Default for OutputConfig {
             jsonl: None,
             csv: None,
             failures: None,
+            stats_json: None,
             checkpoint: None,
             checkpoint_interval_secs: 10,
             overwrite: false,
@@ -817,6 +825,10 @@ fn validate_outputs(output: &OutputConfig) -> Result<PathBuf> {
         output.csv.as_deref() != Some(stdout),
         "CSV output cannot be written to stdout"
     );
+    ensure!(
+        output.stats_json.as_deref() != Some(stdout),
+        "the statistics file cannot be written to stdout"
+    );
     let jsonl_to_stdout = output.jsonl.as_deref() == Some(stdout);
     ensure!(
         !(jsonl_to_stdout && output.checkpoint.is_some()),
@@ -850,6 +862,7 @@ fn validate_outputs(output: &OutputConfig) -> Result<PathBuf> {
         ),
         ("CSV output", output.csv.as_deref()),
         ("failures log", Some(failures.as_path())),
+        ("statistics file", output.stats_json.as_deref()),
         ("checkpoint", output.checkpoint.as_deref()),
     ];
     for (what, path) in named {
@@ -1319,6 +1332,14 @@ mod tests {
         config.output.jsonl = Some(PathBuf::from("-"));
         config.output.checkpoint = Some(PathBuf::from("state.json"));
         assert!(error_of(config).contains("stdout"));
+
+        let mut config = minimal();
+        config.output.stats_json = Some(PathBuf::from("out/./items.jsonl"));
+        assert!(error_of(config).contains("statistics file"));
+
+        let mut config = minimal();
+        config.output.stats_json = Some(PathBuf::from("-"));
+        assert!(error_of(config).contains("statistics file cannot be written to stdout"));
 
         let mut config = minimal();
         config.http.user_agent = "bad\nagent".into();

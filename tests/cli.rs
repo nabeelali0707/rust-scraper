@@ -182,6 +182,53 @@ fn prints_the_effective_configuration() {
     assert_eq!(printed.extract.fields[0].name, "title");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn writes_stats_json_at_the_end_of_the_crawl() {
+    let site = MockSite::start().await;
+    site.html(
+        "/",
+        page("Stats", "<h1>Stats</h1><a href=\"/two\">two</a>"),
+    );
+    site.html("/two", page("Two", "<h1>Two</h1>"));
+    let dir = tempfile::tempdir().unwrap();
+    let jsonl = dir.path().join("items.jsonl");
+    let stats_path = dir.path().join("stats.json");
+
+    let mut command = scraper();
+    command
+        .args([
+            "--urls",
+            &site.url("/"),
+            "--max-depth",
+            "1",
+            "--allow-ip",
+            "127.0.0.1/32",
+            "--delay-ms",
+            "0",
+            "--field",
+            "title=h1",
+        ])
+        .arg("--output-jsonl")
+        .arg(&jsonl)
+        .arg("--stats-json")
+        .arg(&stats_path);
+    let output = run(command).await;
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let stats: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&stats_path).unwrap()).unwrap();
+    assert_eq!(stats["status"], "completed");
+    assert_eq!(stats["stats"]["pages_fetched"], 2);
+    assert_eq!(stats["stats"]["records_extracted"], 2);
+    assert_eq!(stats["resumed"], false);
+    assert_eq!(stats["checkpoint_path"], serde_json::Value::Null);
+    assert_eq!(read_jsonl(&jsonl).len(), 2);
+}
+
 /// Sends the platform's interrupt to the child. Returns false if that is not
 /// possible in this environment.
 #[cfg(unix)]

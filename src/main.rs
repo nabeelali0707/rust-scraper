@@ -49,8 +49,13 @@ async fn run(cli: Cli) -> Result<ExitCode> {
     let cancel = CancellationToken::new();
     tokio::spawn(watch_shutdown_signals(cancel.clone()));
 
-    let report = Crawler::new(settings).run(cancel).await?;
+    let crawler = Crawler::new(settings);
+    let stats_path = crawler.settings().config.output.stats_json.clone();
+    let report = crawler.run(cancel).await?;
     eprintln!("{}", report.summary());
+    if let Some(path) = stats_path {
+        rust_scraper::output::write_stats(&path, &report)?;
+    }
     Ok(match report.status {
         CrawlStatus::Interrupted => ExitCode::from(130),
         CrawlStatus::Completed | CrawlStatus::PageBudgetReached => ExitCode::SUCCESS,

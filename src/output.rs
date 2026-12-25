@@ -490,6 +490,17 @@ pub enum CrawlStatus {
     Interrupted,
 }
 
+impl CrawlStatus {
+    /// Stable identifier used in logs and the `--stats-json` file.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Completed => "completed",
+            Self::PageBudgetReached => "page_budget_reached",
+            Self::Interrupted => "interrupted",
+        }
+    }
+}
+
 /// Final report of a crawl.
 #[derive(Debug, Clone)]
 pub struct CrawlReport {
@@ -563,6 +574,35 @@ impl CrawlReport {
         }
         lines.join("\n")
     }
+}
+
+/// Writes the run statistics as one JSON object (`--stats-json`).
+///
+/// The file is replaced on every run; a crash before the final write leaves the
+/// previous version in place, which is why it is written only once, at the end.
+pub fn write_stats(path: &Path, report: &CrawlReport) -> Result<()> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("cannot create directory {}", parent.display()))?;
+    }
+    let document = serde_json::json!({
+        "tool_version": env!("CARGO_PKG_VERSION"),
+        "status": report.status.as_str(),
+        "resumed": report.resumed,
+        "pending": report.pending,
+        "elapsed_secs": report.elapsed.as_secs_f64(),
+        "failures_path": report.failures_path.to_string_lossy(),
+        "checkpoint_path": report
+            .checkpoint_path
+            .as_ref()
+            .map(|path| path.to_string_lossy()),
+        "stats": &report.stats,
+    });
+    let mut data = serde_json::to_vec_pretty(&document).context("cannot serialize statistics")?;
+    data.push(b'\n');
+    fs::write(path, &data)
+        .with_context(|| format!("cannot write statistics file {}", path.display()))?;
+    Ok(())
 }
 
 fn urls(count: usize) -> String {
@@ -773,6 +813,34 @@ mod tests {
         assert_eq!(escape_formula("-5.00".into()), "-5.00");
         assert_eq!(escape_formula("+12%".into()), "+12%");
         assert_eq!(escape_formula("plain text".into()), "plain text");
+    }
+
+    #[test]
+    fn writes_machine_readable_statistics() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nested").join("stats.json");
+        let report = CrawlReport {
+            status: CrawlStatus::PageBudgetReached,
+            stats: RunStats {
+                pages_fetched: 3,
+                records_extracted: 5,
+                ..RunStats::default()
+            },
+            elapsed: Duration::from_millis(1500),
+            pending: 7,
+            resumed: true,
+            failures_path: dir.path().join("failures.jsonl"),
+            checkpoint_path: None,
+        };
+        write_stats(&path, &report).unwrap();
+        let stats: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(stats["status"], "page_budget_reached");
+        assert_eq!(stats["pending"], 7);
+        assert_eq!(stats["resumed"], true);
+        assert_eq!(stats["elapsed_secs"], 1.5);
+        assert_eq!(stats["stats"]["pages_fetched"], 3);
+        assert_eq!(stats["stats"]["records_extracted"], 5);
+        assert!(stats["checkpoint_path"].is_null());
     }
 
     #[test]
