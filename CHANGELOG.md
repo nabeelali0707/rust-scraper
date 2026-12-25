@@ -21,6 +21,7 @@ All notable changes to this project are documented here. The format follows
   per-page extraction filters and absolute URL resolution.
 - JSON Lines and CSV output, a JSON Lines failures log, and an end-of-run
   summary.
+- `--stats-json` writes the run statistics as one JSON object for automation.
 - Crash-safe checkpoints: interrupted crawls resume without lost or duplicated
   records.
 - Integration test suite that runs against local mock servers.
