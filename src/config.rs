@@ -145,6 +145,11 @@ pub struct Cli {
     #[arg(long = "exclude", value_name = "REGEX")]
     pub exclude: Vec<String>,
 
+    /// Only extract records on pages whose URL matches this regex (other pages
+    /// are still crawled for links). Repeatable.
+    #[arg(long = "extract-pages", value_name = "REGEX")]
+    pub extract_pages: Vec<String>,
+
     /// Maximum response body size in bytes [default: 5242880].
     #[arg(long, value_name = "BYTES")]
     pub max_body_bytes: Option<u64>,
@@ -229,6 +234,10 @@ impl Cli {
         }
         config.links.include.extend(self.include.iter().cloned());
         config.links.exclude.extend(self.exclude.iter().cloned());
+        config
+            .extract
+            .pages
+            .extend(self.extract_pages.iter().cloned());
         set(&mut config.http.max_body_bytes, self.max_body_bytes);
         set(&mut config.http.max_redirects, self.max_redirects);
         set(&mut config.http.timeout_secs, self.timeout_secs);
@@ -1382,5 +1391,16 @@ mod tests {
         assert_eq!(proxy.redacted(), "http://user:***@proxy.example:3128/");
         let bare = parse_proxy("proxy.example:3128", ProxyScope::Https, "HTTPS_PROXY").unwrap();
         assert_eq!(bare.url.as_str(), "http://proxy.example:3128/");
+    }
+
+    #[test]
+    fn bundled_example_config_is_valid() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/scraper.toml");
+        let mut config = Config::from_path(&path).unwrap();
+        config.http.use_env_proxy = false;
+        let settings = Settings::from_config(config).unwrap();
+        assert_eq!(settings.field_names().len(), 7);
+        assert_eq!(settings.request_interval, Duration::from_secs(1));
+        assert!(settings.pagination_selector.is_some());
     }
 }

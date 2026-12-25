@@ -1,0 +1,96 @@
+# Example crawl of https://books.toscrape.com, a sandbox site built for
+# scraping practice. Listing pages are paginated; each book has a detail page.
+#
+#   cargo run --release -- --config examples/scraper.toml
+#
+# CLI flags override anything here, e.g. `--max-pages 10 --delay-ms 2000`.
+# Unknown keys are rejected, so typos fail loudly instead of being ignored.
+
+seeds = ["https://books.toscrape.com/"]
+
+[http]
+# One descriptive identity with a contact URL. Never rotated.
+user_agent = "rust-scraper/0.1 (+https://github.com/nabeelali0707/rust-scraper)"
+timeout_secs = 30
+connect_timeout_secs = 10
+max_body_bytes = 5_242_880        # 5 MiB, enforced on the decompressed body
+max_redirects = 5
+retries = 3                       # network errors, 408/425/429 and 5xx
+backoff_base_ms = 500             # exponential backoff with jitter
+backoff_max_ms = 30_000
+max_retry_after_secs = 120        # longer Retry-After values fail the URL
+accept_content_types = ["text/html", "application/xhtml+xml"]
+
+[crawl]
+max_pages = 60                    # listing pages + detail pages
+max_depth = 1                     # listing page -> book detail page
+concurrency = 8                   # global worker pool
+per_origin_concurrency = 2        # parallel requests to one origin
+delay_ms = 1000                   # >= 1s between requests to one origin
+same_domain = true
+allowed_domains = []              # extra domains links may lead to
+respect_robots = true             # robots.txt Crawl-delay wins if it is larger
+max_crawl_delay_secs = 60
+max_frontier = 100_000
+
+[links]
+selector = "a[href], area[href]"
+# Follow only links to book detail pages ...
+include = ['^https://books\.toscrape\.com/catalogue/[^/]+_\d+/index\.html$']
+# ... and never category listings.
+exclude = ['/category/']
+respect_nofollow = true
+
+[pagination]
+selector = "li.next > a"          # followed at the same depth
+max_hops = 50
+
+[extract]
+# Extract one record per book detail page (listing pages are only navigated).
+pages = ['/catalogue/[^/]+_\d+/index\.html$']
+# item = "article.product_pod"    # set this to get one record per repeated element
+
+[[extract.fields]]
+name = "title"
+selector = "div.product_main h1"
+required = true                   # pages without it are logged as parse misses
+
+[[extract.fields]]
+name = "price"
+selector = "div.product_main p.price_color"
+required = true
+
+[[extract.fields]]
+name = "availability"
+selector = "div.product_main p.availability"
+
+[[extract.fields]]
+name = "rating"
+selector = "div.product_main p.star-rating"
+attr = "class"                    # e.g. "star-rating Three"
+
+[[extract.fields]]
+name = "upc"
+selector = "table.table tr:nth-child(1) td"
+
+[[extract.fields]]
+name = "category"
+selector = "ul.breadcrumb li:nth-child(3) a"
+
+[[extract.fields]]
+name = "image"
+selector = "#product_gallery img"
+attr = "src"                      # href/src values are resolved to absolute URLs
+
+[output]
+jsonl = "out/books.jsonl"
+csv = "out/books.csv"
+failures = "out/failures.jsonl"
+checkpoint = "out/books-state.json"   # same as --resume-state
+checkpoint_interval_secs = 10
+csv_list_separator = " | "
+csv_escape_formulas = true
+
+[security]
+allow_private_networks = false
+allowed_ips = []

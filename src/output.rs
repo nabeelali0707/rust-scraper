@@ -510,10 +510,10 @@ impl CrawlReport {
         let status = match self.status {
             CrawlStatus::Completed => "completed".to_owned(),
             CrawlStatus::PageBudgetReached => format!(
-                "page budget reached ({} URLs left in the queue)",
-                self.pending
+                "page budget reached ({} left in the queue)",
+                urls(self.pending)
             ),
-            CrawlStatus::Interrupted => format!("interrupted ({} URLs pending)", self.pending),
+            CrawlStatus::Interrupted => format!("interrupted ({} pending)", urls(self.pending)),
         };
         let mut lines = vec![
             "── crawl summary ───────────────────────────────".to_owned(),
@@ -562,6 +562,14 @@ impl CrawlReport {
             }
         }
         lines.join("\n")
+    }
+}
+
+fn urls(count: usize) -> String {
+    if count == 1 {
+        "1 URL".to_owned()
+    } else {
+        format!("{count} URLs")
     }
 }
 

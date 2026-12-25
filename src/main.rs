@@ -4,6 +4,7 @@
 //! `1` fatal error (bad configuration, unwritable output, ...), `2` invalid
 //! command line, `130` interrupted by Ctrl+C / SIGTERM (state saved).
 
+use std::io::IsTerminal;
 use std::process::ExitCode;
 
 use anyhow::Result;
@@ -66,9 +67,12 @@ fn init_tracing(cli: &Cli) {
     };
     let filter =
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_filter));
+    // Colors only for interactive terminals (https://no-color.org is honored).
+    let ansi = std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none();
     let builder = tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
+        .with_ansi(ansi)
         .with_target(false);
     if cli.log_json {
         builder.json().init();

@@ -2,7 +2,7 @@
 //!
 //! ```text
 //!              ┌──────────────── coordinator (one task) ────────────────┐
-//!   seeds ───▶ │ frontier: redirects first, then BFS by depth, then seq │
+//!   seeds ───▶ │ frontier: redirects first, then discovery order (BFS)  │
 //!              │ seen set · page budget · outputs · checkpoints         │
 //!              └───────┬──────────────────────────────────▲─────────────┘
 //!                      │ spawn (≤ concurrency)             │ PageOutcome
@@ -77,13 +77,16 @@ impl QueuedUrl {
 }
 
 /// Frontier entry: `BinaryHeap` is a max-heap, so the ordering is reversed to
-/// pop redirects first, then shallower pages, then earlier discoveries.
+/// pop redirect hops first (they continue a page already in progress), then
+/// URLs in discovery order. Discovery order is breadth-first for links, and it
+/// interleaves pagination with the links found on each listing page instead of
+/// walking every listing page before any detail page.
 #[derive(Debug)]
 struct Pending(QueuedUrl);
 
 impl Pending {
-    fn key(&self) -> (u8, u32, u64) {
-        (self.0.priority(), self.0.depth, self.0.seq)
+    fn key(&self) -> (u8, u64) {
+        (self.0.priority(), self.0.seq)
     }
 }
 
@@ -1176,7 +1179,7 @@ mod tests {
     }
 
     #[test]
-    fn frontier_pops_redirects_then_bfs_order() {
+    fn frontier_pops_redirects_then_discovery_order() {
         let item = |seq, depth, kind| {
             Pending(QueuedUrl {
                 url: format!("https://e.com/{seq}"),
@@ -1193,10 +1196,13 @@ mod tests {
             item(1, 0, QueueKind::Seed),
             item(9, 3, QueueKind::Redirect),
             item(3, 1, QueueKind::Link),
-            item(2, 1, QueueKind::Pagination),
+            // A later listing page (pagination keeps depth 0) waits its turn
+            // behind detail pages discovered before it.
+            item(4, 0, QueueKind::Pagination),
+            item(2, 1, QueueKind::Link),
         ]);
         let order: Vec<u64> = std::iter::from_fn(|| heap.pop().map(|p| p.0.seq)).collect();
-        assert_eq!(order, [9, 1, 2, 3, 5]);
+        assert_eq!(order, [9, 1, 2, 3, 4, 5]);
     }
 
     #[test]

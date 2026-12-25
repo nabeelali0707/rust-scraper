@@ -4,7 +4,6 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 description = "A fast, polite, fault-tolerant async web scraper with robots.txt support, SSRF protection and resumable crawls"
-license = "MIT OR Apache-2.0"
 repository = "https://github.com/nabeelali0707/rust-scraper"
 readme = "README.md"
 keywords = ["scraper", "crawler", "robots-txt", "async", "cli"]
