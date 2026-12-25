@@ -55,6 +55,10 @@ pub struct Cli {
     #[arg(long = "urls", value_name = "URL", num_args = 1.., action = ArgAction::Append)]
     pub urls: Vec<String>,
 
+    /// Read seed URLs from a text file: one URL per line, `#` starts a comment.
+    #[arg(long, value_name = "PATH")]
+    pub urls_file: Option<PathBuf>,
+
     /// Scraper config file (.toml or .json). CLI flags override its values.
     #[arg(long, short = 'c', value_name = "PATH")]
     pub config: Option<PathBuf>,
@@ -195,6 +199,9 @@ impl Cli {
     /// Applies CLI overrides on top of a config loaded from file (or defaults).
     pub fn apply(&self, config: &mut Config) -> Result<()> {
         config.seeds.extend(self.urls.iter().cloned());
+        if let Some(path) = &self.urls_file {
+            config.seeds.extend(read_url_list(path)?);
+        }
         set(&mut config.crawl.concurrency, self.concurrency);
         set(
             &mut config.crawl.per_origin_concurrency,
@@ -253,6 +260,20 @@ impl Cli {
         }
         Ok(())
     }
+}
+
+/// Reads seed URLs from a text file. Blank lines, `#` comments and a UTF-8 BOM
+/// are ignored, so files can be edited by hand or generated easily.
+pub fn read_url_list(path: &Path) -> Result<Vec<String>> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("cannot read URL list {}", path.display()))?;
+    Ok(text
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_owned)
+        .collect())
 }
 
 fn set<T>(target: &mut T, value: Option<T>) {
@@ -1306,6 +1327,38 @@ mod tests {
         let mut config = minimal();
         config.http.proxy = Some("ftp://proxy:21".into());
         assert!(error_of(config).contains("unsupported proxy scheme"));
+    }
+
+    #[test]
+    fn reads_seed_urls_from_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("seeds.txt");
+        std::fs::write(
+            &path,
+            "\u{feff}# one URL per line\n\n  https://a.example/  \r\nhttps://b.example/x\n# https://ignored.example/\n",
+        )
+        .unwrap();
+        assert_eq!(
+            read_url_list(&path).unwrap(),
+            ["https://a.example/", "https://b.example/x"]
+        );
+
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://seed.example/",
+            "--urls-file",
+            path.to_str().unwrap(),
+        ]);
+        let mut config = Config::default();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(config.seeds.len(), 3);
+        assert_eq!(config.seeds[0], "https://seed.example/");
+        assert_eq!(config.seeds[1], "https://a.example/");
+
+        let missing = dir.path().join("missing.txt");
+        let err = read_url_list(&missing).unwrap_err().to_string();
+        assert!(err.contains("cannot read URL list"), "{err}");
     }
 
     #[test]
