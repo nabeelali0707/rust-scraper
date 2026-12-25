@@ -10,6 +10,25 @@ CSV. It obeys `robots.txt`, spaces requests per origin, blocks requests to
 private networks, retries transient failures, and can resume an interrupted
 crawl from a checkpoint without losing or duplicating records.
 
+## Contents
+
+- [Features](#features)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Command-line reference](#command-line-reference)
+- [Configuration file](#configuration-file)
+- [Output formats](#output-formats)
+- [Failures log](#failures-log)
+- [Resume and checkpoints](#resume-and-checkpoints)
+- [Exit codes and summary](#exit-codes-and-summary)
+- [robots.txt and politeness](#robotstxt-and-politeness)
+- [Recipes](#recipes)
+- [Troubleshooting](#troubleshooting)
+- [Security](#security)
+- [How it works](#how-it-works)
+- [Limitations](#limitations)
+- [Development](#development)
+
 ## Features
 
 - **Polite by default.** One descriptive `User-Agent`, a minimum delay between
