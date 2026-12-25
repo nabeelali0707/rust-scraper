@@ -132,6 +132,7 @@ attribute of the item element itself.
 | `--output-jsonl PATH` | — | JSON Lines output. `-` streams records on stdout. |
 | `--output-csv PATH` | — | CSV output. Cannot be stdout. |
 | `--failures PATH` | `failures.jsonl` next to the first output file | Where failed URLs are logged. |
+| `--stats-json PATH` | — | Write the end-of-run statistics as one JSON object. |
 | `--resume-state PATH` | — | Checkpoint file. Created if missing; an interrupted crawl resumes from it. |
 
 At least one of `--output-jsonl` and `--output-csv` is required. Existing files
@@ -219,6 +220,7 @@ multiple = true
 jsonl = "out/books.jsonl"
 csv = "out/books.csv"
 failures = "out/failures.jsonl"
+stats_json = "out/stats.json"          # optional, written once at the end
 checkpoint = "out/books-state.json"
 checkpoint_interval_secs = 10
 csv_list_separator = " | "
