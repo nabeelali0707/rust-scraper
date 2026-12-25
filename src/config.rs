@@ -181,6 +181,20 @@ pub struct Cli {
     #[arg(long, value_name = "SELECTOR")]
     pub next_selector: Option<String>,
 
+    /// Maximum pagination hops from the page that started a chain [default: 100].
+    #[arg(long, value_name = "N")]
+    pub max_pagination_hops: Option<u32>,
+
+    /// Honor <meta name="robots" content="nofollow"> [default: true].
+    #[arg(
+        long,
+        value_name = "BOOL",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true"
+    )]
+    pub respect_nofollow: Option<bool>,
+
     /// Only follow discovered links whose URL matches this regex. Repeatable.
     #[arg(long = "include", value_name = "REGEX")]
     pub include: Vec<String>,
@@ -305,6 +319,8 @@ impl Cli {
         if self.next_selector.is_some() {
             config.pagination.selector = self.next_selector.clone();
         }
+        set(&mut config.pagination.max_hops, self.max_pagination_hops);
+        set(&mut config.links.respect_nofollow, self.respect_nofollow);
         config
             .crawl
             .allowed_domains
@@ -1510,6 +1526,25 @@ mod tests {
         ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
+    }
+
+    #[test]
+    fn cli_sets_pagination_and_nofollow() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--next-selector",
+            "a.next",
+            "--max-pagination-hops",
+            "3",
+            "--respect-nofollow=false",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(config.pagination.selector.as_deref(), Some("a.next"));
+        assert_eq!(config.pagination.max_hops, 3);
+        assert!(!config.links.respect_nofollow);
     }
 
     #[test]
