@@ -319,3 +319,25 @@ async fn blocks_private_destinations_by_default() {
     assert!(blocked[0]["reason"].as_str().unwrap().contains("loopback"));
     assert_eq!(report.stats.pages_fetched, 0);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn drops_links_at_the_frontier_cap() {
+    let site = MockSite::start().await;
+    let hrefs: Vec<String> = (0..4).map(|n| format!("/page/{n}")).collect();
+    site.html("/", page("Home", &links(&hrefs)));
+    for href in &hrefs {
+        site.html(href, page(href, ""));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/")]);
+    config.crawl.max_depth = 1;
+    config.crawl.max_frontier = 1;
+    config.crawl.delay_ms = 0;
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.status, CrawlStatus::Completed);
+    // The seed is popped before its links are queued, so exactly one link fits.
+    assert_eq!(report.stats.pages_fetched, 2);
+    assert_eq!(report.stats.links_dropped, 3);
+}
