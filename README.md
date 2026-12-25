@@ -110,3 +110,16 @@ the effective configuration as TOML.
 | `--next-selector CSS` | — | Selector for the "next page" link (pagination, followed at the same depth). |
 | `--ignore-robots` | off | Do not fetch or obey `robots.txt`. Only for sites you are authorized to test. |
 | `--user-agent UA` | `rust-scraper/<version> (+repository URL)` | One descriptive identity, never rotated. |
+
+### Extraction
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--item CSS` | — | Selector for repeated items; each match yields one record. Without it each page yields one record. |
+| `--field NAME=SELECTOR[@ATTR]` | — | Output field. Text by default; `@attr` reads an attribute. Repeatable; order sets column order. |
+| `--extract-pages REGEX` | — | Only extract on pages whose URL matches. Other pages are still crawled for links. Repeatable. |
+
+`NAME=SELECTOR` stores the element's whitespace-normalized text. Add `@attr` to
+store an attribute instead (`link='h3 a@href'`). `href` and `src` values are
+resolved to absolute URLs. Omit the selector (`id=@data-id`) to read an
+attribute of the item element itself.
