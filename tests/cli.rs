@@ -193,6 +193,10 @@ fn prints_the_effective_configuration() {
     assert_eq!(printed.crawl.max_pages, 3);
     assert_eq!(printed.crawl.max_depth, 2, "CLI overrides the file");
     assert_eq!(printed.extract.fields[0].name, "title");
+    assert_eq!(printed.crawl.max_frontier, 100_000, "defaults are printed");
+    assert_eq!(printed.output.checkpoint_interval_secs, 10);
+    assert_eq!(printed.output.stats_json, None);
+    assert!(printed.http.cookies);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
