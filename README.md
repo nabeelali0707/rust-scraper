@@ -150,6 +150,9 @@ are not replaced unless you pass `--overwrite`. Stdout cannot be combined with
 | Flag | Default | Meaning |
 |---|---|---|
 | `--retries N` | `3` | Retries for network errors, `408`, `425`, `429` and `5xx`. |
+| `--backoff-base-ms MS` | `500` | Base delay for retry backoff. |
+| `--backoff-max-ms MS` | `30000` | Maximum delay for retry backoff. |
+| `--max-retry-after-secs SECS` | `120` | A longer `Retry-After` fails the URL instead of stalling the crawl. |
 | `--timeout-secs SECS` | `30` | Total timeout per request. |
 | `--connect-timeout-secs SECS` | `10` | Connection timeout per request. |
 | `--max-redirects N` | `5` | Redirects followed from one URL. Every hop is re-checked. |
