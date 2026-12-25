@@ -113,6 +113,7 @@ the effective configuration as TOML.
 | `--ignore-robots` | off | Do not fetch or obey `robots.txt`. Only for sites you are authorized to test. |
 | `--no-cookies` | off | Do not store cookies between requests. |
 | `--user-agent UA` | `rust-scraper/<version> (+repository URL)` | One descriptive identity, never rotated. |
+| `--robots-token TOKEN` | `User-Agent` up to the first `/` | Product token matched against `robots.txt` groups. |
 
 ### Extraction
 
