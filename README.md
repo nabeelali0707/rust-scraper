@@ -306,3 +306,33 @@ Rules that protect you:
 - You can raise `--max-pages` and resume to continue a crawl that stopped at the
   page budget.
 - Resuming a finished crawl fetches nothing.
+
+## Exit codes and summary
+
+The crawl always prints a summary to stderr, even with `-q`:
+
+```text
+── crawl summary ───────────────────────────────
+  status             page budget reached (37 left in the queue)
+  pages fetched      60
+  pages skipped      4 (robots_disallowed: 3, content_type: 1)
+  pages failed       2 (http_status: 2)
+  parse misses       0
+  records extracted  58
+  redirects followed 3
+  retries            1
+  downloaded         2.4 MiB
+  elapsed            1m 2s
+  failures log       out/failures.jsonl
+  resume with        --resume-state out/state.json (same outputs)
+```
+
+| Exit code | Meaning |
+|---|---|
+| `0` | The crawl finished, or the page budget was reached. Check the summary and failures log. |
+| `1` | Fatal error: bad configuration, unwritable output, corrupt checkpoint, ... |
+| `2` | Invalid command line (from `clap`). |
+| `130` | Interrupted by Ctrl+C / SIGTERM; state was saved if a checkpoint is configured. |
+
+A failed URL is not a fatal error: it is logged and the crawl continues. Use the
+summary and the failures log, not the exit code, to judge data quality.
