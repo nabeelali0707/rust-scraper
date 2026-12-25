@@ -10,6 +10,12 @@ All notable changes to this project are documented here. The format follows
 
 - CLI and TOML/JSON config with strict validation (unknown keys are errors).
 - Seed URLs can be read from a text file with `--urls-file`.
+- CLI flags for the remaining config keys: `--max-frontier`, `--robots-token`,
+  `--no-cookies`, `--connect-timeout-secs`, `--backoff-base-ms`,
+  `--backoff-max-ms`, `--max-retry-after-secs`, `--allowed-domain`,
+  `--link-selector`, `--max-pagination-hops`, `--respect-nofollow`,
+  `--max-crawl-delay-secs`, `--checkpoint-interval-secs` and
+  `--csv-list-separator`.
 - Concurrent, per-origin rate-limited crawler with a deterministic,
   discovery-ordered frontier.
 - `robots.txt` support (RFC 9309), including `Crawl-delay` and
