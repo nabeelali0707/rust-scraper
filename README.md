@@ -336,6 +336,7 @@ The crawl always prints a summary to stderr, even with `-q`:
   pages failed       2 (http_status: 2)
   parse misses       0
   records extracted  58
+  links queued       214
   redirects followed 3
   retries            1
   downloaded         2.4 MiB
