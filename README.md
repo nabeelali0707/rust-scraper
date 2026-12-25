@@ -416,6 +416,39 @@ async fn crawl() -> anyhow::Result<()> {
 }
 ```
 
+## How it works
+
+One coordinator task owns all crawl state: the frontier, the set of seen URLs,
+the page budget, the outputs and the checkpoints. A bounded pool of workers does
+robots.txt checks, rate-limited fetching and HTML parsing. Workers send owned
+results back, so no lock guards the frontier or the outputs.
+
+The frontier is a priority queue: redirect hops go first because they continue a
+page that already started, and everything else runs in discovery order. Link
+discovery is breadth-first, and pagination is interleaved with the links found
+on each listing page, so a catalogue is explored page by page instead of
+finishing every listing before any detail page.
+
+Commit order is fixed. A page's records and failures are written and flushed
+before its links are queued, and a checkpoint is taken only between commits.
+That is why a resume can truncate outputs to the checkpoint offsets and refetch
+the pending pages without losing or duplicating a record.
+
+HTML parsing runs on blocking threads and returns owned strings and URLs, so
+nothing borrowed from the parser crosses back into async code.
+
+## Limitations
+
+- No JavaScript rendering. Only the HTML the server returns is parsed. For
+  client-rendered sites, use a headless browser and feed the rendered HTML to a
+  parser instead.
+- No `sitemap.xml` support. Start from a URL that links to what you need, or put
+  the sitemap URLs in a `--urls-file`.
+- One record layout per run. All pages share the same field list; use
+  `extract.pages` to choose which pages produce records.
+- Resume state is tied to the tool's checkpoint format and to one extraction
+  schema. A different field list needs a fresh checkpoint.
+
 ## Development
 
 ```sh
