@@ -111,6 +111,7 @@ the effective configuration as TOML.
 | `--include REGEX` | — | Follow only links whose URL matches. Repeatable. |
 | `--exclude REGEX` | — | Never follow links whose URL matches. Repeatable. |
 | `--next-selector CSS` | — | Selector for the "next page" link (pagination, followed at the same depth). |
+| `--max-crawl-delay-secs SECS` | `60` | Skip origins whose `robots.txt` asks for a longer `Crawl-delay`. |
 | `--ignore-robots` | off | Do not fetch or obey `robots.txt`. Only for sites you are authorized to test. |
 | `--no-cookies` | off | Do not store cookies between requests. |
 | `--user-agent UA` | `rust-scraper/<version> (+repository URL)` | One descriptive identity, never rotated. |
