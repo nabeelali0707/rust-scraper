@@ -100,6 +100,7 @@ the effective configuration as TOML.
 | Flag | Default | Meaning |
 |---|---|---|
 | `--max-pages N` | `100` | Maximum pages fetched. Redirect hops and `robots.txt` are not counted. |
+| `--max-frontier N` | `100000` | Maximum queued URLs. Further discovered links are dropped. |
 | `--max-depth N` | `0` | Link hops from the seeds. `0` fetches seeds and pagination only. |
 | `--concurrency N` | `8` | Maximum concurrent requests overall. |
 | `--per-origin-concurrency N` | `2` | Maximum concurrent requests to one origin. |
