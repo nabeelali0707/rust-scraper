@@ -91,6 +91,10 @@ pub struct Cli {
     #[arg(long, value_name = "N")]
     pub max_depth: Option<u32>,
 
+    /// Extra domain (and its subdomains) that links may lead to. Repeatable.
+    #[arg(long = "allowed-domain", value_name = "DOMAIN")]
+    pub allowed_domains: Vec<String>,
+
     /// Only follow links on the seeds' domains [default: true]. Use --same-domain=false to allow any domain.
     #[arg(
         long,
@@ -267,6 +271,10 @@ impl Cli {
         if self.next_selector.is_some() {
             config.pagination.selector = self.next_selector.clone();
         }
+        config
+            .crawl
+            .allowed_domains
+            .extend(self.allowed_domains.iter().cloned());
         config.links.include.extend(self.include.iter().cloned());
         config.links.exclude.extend(self.exclude.iter().cloned());
         config
@@ -1468,6 +1476,34 @@ mod tests {
         ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
+    }
+
+    #[test]
+    fn cli_adds_allowed_domains() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--allowed-domain",
+            ".CDN.A.example.",
+            "--allowed-domain",
+            "b.example",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        let settings = Settings::from_config(config).unwrap();
+        assert_eq!(settings.allowed_domains, ["cdn.a.example", "b.example"]);
+
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--allowed-domain",
+            "https://bad.example/path",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert!(error_of(config).contains("crawl.allowed_domains"));
     }
 
     #[test]
