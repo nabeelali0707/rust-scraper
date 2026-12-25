@@ -233,3 +233,21 @@ implies `attribute`; `absolute_url` overrides URL resolution for attribute
 fields. `required` drops items that miss the field and counts them as invalid.
 `multiple` collects every match into a JSON array (CSV cells join them with
 `csv_list_separator`).
+
+## Output formats
+
+JSON Lines: one object per line. Fields keep their configured order and every
+record starts with `page_url` and `fetched_at` (RFC 3339, UTC).
+
+```json
+{"page_url":"https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html","fetched_at":"2026-01-01T12:00:00Z","title":"A Light in the Attic","link":"https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html","tags":["poetry","children"]}
+```
+
+A field that did not match is written as `null`; a `multiple` field that matched
+nothing is `[]`.
+
+CSV: a header row of `page_url,fetched_at,<field names>`, one row per record.
+Missing values are empty cells. Cells that a spreadsheet would evaluate as a
+formula (`=`, `+`, `-`, `@`, tab, carriage return) get a leading `'` unless the
+value is numeric, which blocks formula injection (CWE-1236). Set
+`csv_escape_formulas = false` to disable this.
