@@ -153,6 +153,10 @@ pub struct Cli {
     #[arg(long, value_name = "SECS")]
     pub checkpoint_interval_secs: Option<u64>,
 
+    /// Separator used to join multi-valued fields in CSV cells [default: " | "].
+    #[arg(long, value_name = "TEXT")]
+    pub csv_list_separator: Option<String>,
+
     /// Do not fetch or obey robots.txt. Only for sites you are authorized to test.
     #[arg(long)]
     pub ignore_robots: bool,
@@ -300,6 +304,9 @@ impl Cli {
             &mut config.output.checkpoint_interval_secs,
             self.checkpoint_interval_secs,
         );
+        if let Some(separator) = &self.csv_list_separator {
+            config.output.csv_list_separator.clone_from(separator);
+        }
         if self.ignore_robots {
             config.crawl.respect_robots = false;
         }
@@ -1533,6 +1540,21 @@ mod tests {
         ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
+    }
+
+    #[test]
+    fn cli_sets_the_csv_list_separator() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--csv-list-separator",
+            "; ",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(config.output.csv_list_separator, "; ");
+        assert!(Settings::from_config(config).is_ok());
     }
 
     #[test]
