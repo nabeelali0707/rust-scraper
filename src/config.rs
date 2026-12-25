@@ -1813,6 +1813,24 @@ mod tests {
     }
 
     #[test]
+    fn every_example_config_is_valid() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
+        let mut checked = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("toml") {
+                continue;
+            }
+            let mut config = Config::from_path(&path).unwrap();
+            config.http.use_env_proxy = false;
+            Settings::from_config(config)
+                .unwrap_or_else(|err| panic!("{}: {err:#}", path.display()));
+            checked += 1;
+        }
+        assert!(checked >= 2, "expected the bundled example configs");
+    }
+
+    #[test]
     fn bundled_example_config_is_valid() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/scraper.toml");
         let mut config = Config::from_path(&path).unwrap();
