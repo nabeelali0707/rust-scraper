@@ -196,6 +196,50 @@ fn prints_the_effective_configuration() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reads_seed_urls_from_a_file() {
+    let site = MockSite::start().await;
+    site.html("/", page("One", "<h1>One</h1><a href=\"/two\">two</a>"));
+    site.html("/two", page("Two", "<h1>Two</h1>"));
+    let dir = tempfile::tempdir().unwrap();
+    let seeds = dir.path().join("seeds.txt");
+    std::fs::write(
+        &seeds,
+        format!(
+            "# both pages, plus a comment\n{}\n\n{}\n",
+            site.url("/"),
+            site.url("/two")
+        ),
+    )
+    .unwrap();
+    let jsonl = dir.path().join("items.jsonl");
+
+    let mut command = scraper();
+    command
+        .arg("--urls-file")
+        .arg(&seeds)
+        .args([
+            "--allow-ip",
+            "127.0.0.1/32",
+            "--delay-ms",
+            "0",
+            "--field",
+            "title=h1",
+        ])
+        .arg("--output-jsonl")
+        .arg(&jsonl);
+    let output = run(command).await;
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let records = read_jsonl(&jsonl);
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0]["title"], "One");
+    assert_eq!(records[1]["title"], "Two");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn writes_stats_json_at_the_end_of_the_crawl() {
     let site = MockSite::start().await;
     site.html("/", page("Stats", "<h1>Stats</h1><a href=\"/two\">two</a>"));
