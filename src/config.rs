@@ -157,6 +157,16 @@ pub struct Cli {
     #[arg(long, value_name = "TEXT")]
     pub csv_list_separator: Option<String>,
 
+    /// Escape cells a spreadsheet would evaluate as formulas [default: true].
+    #[arg(
+        long,
+        value_name = "BOOL",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true"
+    )]
+    pub csv_escape_formulas: Option<bool>,
+
     /// Do not fetch or obey robots.txt. Only for sites you are authorized to test.
     #[arg(long)]
     pub ignore_robots: bool,
@@ -307,6 +317,10 @@ impl Cli {
         if let Some(separator) = &self.csv_list_separator {
             config.output.csv_list_separator.clone_from(separator);
         }
+        set(
+            &mut config.output.csv_escape_formulas,
+            self.csv_escape_formulas,
+        );
         if self.ignore_robots {
             config.crawl.respect_robots = false;
         }
@@ -1540,6 +1554,24 @@ mod tests {
         ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
+    }
+
+    #[test]
+    fn cli_can_disable_csv_formula_escaping() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--csv-escape-formulas=false",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert!(!config.output.csv_escape_formulas);
+        let settings = Settings::from_config(config).unwrap();
+        assert_ne!(
+            settings.fingerprint,
+            Settings::from_config(minimal()).unwrap().fingerprint
+        );
     }
 
     #[test]
