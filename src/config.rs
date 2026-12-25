@@ -195,6 +195,10 @@ pub struct Cli {
     )]
     pub respect_nofollow: Option<bool>,
 
+    /// CSS selector for link discovery [default: a[href], area[href]].
+    #[arg(long, value_name = "SELECTOR")]
+    pub link_selector: Option<String>,
+
     /// Only follow discovered links whose URL matches this regex. Repeatable.
     #[arg(long = "include", value_name = "REGEX")]
     pub include: Vec<String>,
@@ -325,6 +329,9 @@ impl Cli {
             .crawl
             .allowed_domains
             .extend(self.allowed_domains.iter().cloned());
+        if let Some(selector) = &self.link_selector {
+            config.links.selector.clone_from(selector);
+        }
         config.links.include.extend(self.include.iter().cloned());
         config.links.exclude.extend(self.exclude.iter().cloned());
         config
@@ -1526,6 +1533,32 @@ mod tests {
         ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
+    }
+
+    #[test]
+    fn cli_sets_the_link_selector() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--link-selector",
+            "nav a[href]",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(config.links.selector, "nav a[href]");
+        Settings::from_config(config).unwrap();
+
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--link-selector",
+            "a[",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert!(error_of(config).contains("links.selector"));
     }
 
     #[test]
