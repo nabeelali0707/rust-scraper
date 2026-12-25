@@ -2,4 +2,76 @@
 
 A fast, polite, fault-tolerant async web scraper CLI written in Rust.
 
-> Status: under active development. Full documentation will land with the first release.
+`rust-scraper` fetches a set of seed URLs, optionally follows same-domain links
+and pagination, extracts fields with CSS selectors, and writes JSON Lines and/or
+CSV. It obeys `robots.txt`, spaces requests per origin, blocks requests to
+private networks, retries transient failures, and can resume an interrupted
+crawl from a checkpoint without losing or duplicating records.
+
+## Features
+
+- **Polite by default.** One descriptive `User-Agent`, a minimum delay between
+  requests to the same origin, a per-origin in-flight cap, and `robots.txt`
+  support (RFC 9309) including `Crawl-delay`.
+- **Fault-tolerant.** Network errors, `408`, `425`, `429` and `5xx` are retried
+  with exponential backoff and jitter, and `Retry-After` is honored.
+- **Resumable.** `--resume-state` writes a crash-safe checkpoint; a new run
+  truncates each output back to the recorded offset and refetches only the
+  pages that were still pending.
+- **Safe by default.** Requests to loopback, private, link-local, CGNAT and
+  cloud metadata addresses are blocked before connecting, and redirect hops are
+  checked against the same policy. CSV output escapes spreadsheet formulas.
+- **Flexible extraction.** Per-item records with CSS selectors, text, HTML or
+  attribute values, repeated (multi-valued) fields, required fields, and URL
+  filters for extraction and link discovery.
+- **Two output formats.** Streaming JSON Lines and RFC 4180 CSV, plus a
+  JSON Lines failures log and an end-of-run summary.
+
+## Install
+
+Build from source with a stable Rust toolchain (1.85 or newer):
+
+```sh
+git clone https://github.com/nabeelali0707/rust-scraper.git
+cd rust-scraper
+cargo build --release
+```
+
+The binary is `target/release/rust-scraper` (`rust-scraper.exe` on Windows).
+
+```sh
+cargo install --path .
+```
+
+## Quick start
+
+Scrape the title of one page:
+
+```sh
+rust-scraper --urls https://example.com/ --field title=h1 --output-jsonl out/items.jsonl
+```
+
+Follow pagination on a catalogue and extract one record per product:
+
+```sh
+rust-scraper \
+  --urls https://books.toscrape.com/ \
+  --max-pages 60 --max-depth 1 \
+  --item 'article.product_pod' \
+  --field title='h3 a@title' \
+  --field link='h3 a@href' \
+  --field price=.price_color \
+  --next-selector 'li.next > a' \
+  --output-jsonl out/books.jsonl \
+  --output-csv out/books.csv \
+  --resume-state out/books-state.json
+```
+
+The same crawl as a config file:
+
+```sh
+rust-scraper --config examples/scraper.toml
+```
+
+See [`examples/scraper.toml`](examples/scraper.toml) for a commented config that
+crawls <https://books.toscrape.com> (a site built for scraping practice).
