@@ -182,6 +182,10 @@ pub struct Cli {
     #[arg(long, value_name = "SECS")]
     pub timeout_secs: Option<u64>,
 
+    /// TCP/TLS connection timeout per request in seconds [default: 10].
+    #[arg(long, value_name = "SECS")]
+    pub connect_timeout_secs: Option<u64>,
+
     /// Allow an IP or CIDR that would otherwise be blocked (e.g. 127.0.0.1/32). Repeatable.
     #[arg(long = "allow-ip", value_name = "CIDR")]
     pub allow_ips: Vec<String>,
@@ -272,6 +276,10 @@ impl Cli {
         set(&mut config.http.max_body_bytes, self.max_body_bytes);
         set(&mut config.http.max_redirects, self.max_redirects);
         set(&mut config.http.timeout_secs, self.timeout_secs);
+        set(
+            &mut config.http.connect_timeout_secs,
+            self.connect_timeout_secs,
+        );
         config
             .security
             .allowed_ips
@@ -1460,6 +1468,29 @@ mod tests {
         ]);
         assert_eq!(bare.same_domain, Some(true));
         assert_eq!(bare.urls, ["https://a.example/"]);
+    }
+
+    #[test]
+    fn cli_sets_http_timeouts() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--timeout-secs",
+            "90",
+            "--connect-timeout-secs",
+            "3",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(config.http.timeout_secs, 90);
+        assert_eq!(config.http.connect_timeout_secs, 3);
+        let settings = Settings::from_config(config).unwrap();
+        assert_eq!(settings.config.http.connect_timeout_secs, 3);
+
+        let mut config = minimal();
+        config.http.connect_timeout_secs = 0;
+        assert!(error_of(config).contains("http.connect_timeout_secs"));
     }
 
     #[test]
