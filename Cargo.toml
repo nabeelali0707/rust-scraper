@@ -2,7 +2,7 @@
 name = "rust-scraper"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "A fast, polite, fault-tolerant async web scraper with robots.txt support, SSRF protection and resumable crawls"
 repository = "https://github.com/nabeelali0707/rust-scraper"
 readme = "README.md"

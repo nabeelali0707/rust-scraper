@@ -2,7 +2,7 @@
 
 ## Set up
 
-Use a stable Rust toolchain (1.85 or newer). Then:
+Use a stable Rust toolchain (1.88 or newer). Then:
 
 ```sh
 cargo build

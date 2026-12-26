@@ -54,7 +54,7 @@ crawl from a checkpoint without losing or duplicating records.
 
 ## Install
 
-Build from source with a stable Rust toolchain (1.85 or newer):
+Build from source with a stable Rust toolchain (1.88 or newer):
 
 ```sh
 git clone https://github.com/nabeelali0707/rust-scraper.git
