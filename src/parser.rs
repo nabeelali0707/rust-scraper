@@ -150,6 +150,8 @@ pub struct ParsedPage {
     /// `href`s that could not be resolved to a URL.
     pub invalid_links: usize,
     pub nofollow: bool,
+    /// The page asked not to be indexed, so extraction was skipped.
+    pub noindex: bool,
 }
 
 /// Parses an HTML document. Pure and synchronous; call it from a blocking thread.
@@ -163,9 +165,16 @@ pub fn parse_page(html: &str, page_url: &Url, request: &ParseRequest<'_>) -> Par
         ..ParsedPage::default()
     };
 
-    page.nofollow = request.respect_nofollow
-        && (header_nofollow(request.x_robots_tag, request.robots_token)
-            || meta_nofollow(&document, request.robots_token));
+    if request.respect_nofollow {
+        page.nofollow = header_directive(request.x_robots_tag, request.robots_token, "nofollow")
+            || meta_directive(&document, request.robots_token, "nofollow");
+        let noindex = header_directive(request.x_robots_tag, request.robots_token, "noindex")
+            || meta_directive(&document, request.robots_token, "noindex");
+        if noindex {
+            page.noindex = true;
+            page.extraction = None;
+        }
+    }
     if page.nofollow {
         return page;
     }
@@ -289,10 +298,10 @@ fn document_base(document: &Html, page_url: &Url) -> Url {
         .unwrap_or_else(|| page_url.clone())
 }
 
-/// True when an `X-Robots-Tag` value asks crawlers not to follow links. A value
-/// may name agents (`googlebot: nofollow`); only the generic form and values for
-/// our own token apply.
-fn header_nofollow(value: Option<&str>, robots_token: &str) -> bool {
+/// True when an `X-Robots-Tag` value contains `wanted` (`nofollow` or
+/// `noindex`). A value may name agents (`googlebot: nofollow`); only the generic
+/// form and values for our own token apply.
+fn header_directive(value: Option<&str>, robots_token: &str, wanted: &str) -> bool {
     let Some(value) = value else {
         return false;
     };
@@ -308,22 +317,26 @@ fn header_nofollow(value: Option<&str>, robots_token: &str) -> bool {
                 .split_whitespace()
                 .any(|agent| !robots_token.is_empty() && agent.eq_ignore_ascii_case(robots_token)),
         };
-        applies && (rule.eq_ignore_ascii_case("nofollow") || rule.eq_ignore_ascii_case("none"))
+        applies && robots_directive_matches(rule, wanted)
     })
 }
 
-fn meta_nofollow(document: &Html, robots_token: &str) -> bool {
+/// `none` is shorthand for both `noindex` and `nofollow`.
+fn robots_directive_matches(rule: &str, wanted: &str) -> bool {
+    rule.eq_ignore_ascii_case(wanted)
+        || (rule.eq_ignore_ascii_case("none") && matches!(wanted, "nofollow" | "noindex"))
+}
+
+fn meta_directive(document: &Html, robots_token: &str, wanted: &str) -> bool {
     document.select(&META_NAMED).any(|meta| {
         let name = meta.attr("name").unwrap_or_default().trim();
         let applies = name.eq_ignore_ascii_case("robots")
             || (!robots_token.is_empty() && name.eq_ignore_ascii_case(robots_token));
         applies
             && meta.attr("content").is_some_and(|content| {
-                content.split(',').any(|directive| {
-                    let directive = directive.trim();
-                    directive.eq_ignore_ascii_case("nofollow")
-                        || directive.eq_ignore_ascii_case("none")
-                })
+                content
+                    .split(',')
+                    .any(|directive| robots_directive_matches(directive.trim(), wanted))
             })
     })
 }
@@ -651,6 +664,55 @@ mod tests {
             ..request
         };
         assert_eq!(parse_page(nofollow, &page_url(), &ignored).links.len(), 1);
+    }
+
+    #[test]
+    fn honors_noindex_by_skipping_extraction() {
+        let links = sel(DEFAULT_LINK_SELECTOR);
+        let rules = ExtractRules {
+            item: None,
+            item_source: None,
+            fields: vec![FieldRule {
+                name: "title".into(),
+                selector: Some(sel("h1")),
+                kind: FieldKind::Text,
+                attribute: None,
+                required: true,
+                multiple: false,
+                absolute_url: false,
+            }],
+            page_filter: Vec::new(),
+        };
+        let html = r#"<html><head><meta name="robots" content="noindex"></head>
+            <body><h1>Hidden</h1><a href="a.html">A</a></body></html>"#;
+        let request = ParseRequest {
+            extract: Some(&rules),
+            links: Some(&links),
+            respect_nofollow: true,
+            robots_token: "rust-scraper",
+            ..ParseRequest::default()
+        };
+
+        let page = parse_page(html, &page_url(), &request);
+        assert!(page.noindex);
+        assert!(!page.nofollow, "noindex alone does not stop link discovery");
+        assert!(page.extraction.is_none(), "extraction is skipped");
+        assert_eq!(page.links.len(), 1);
+
+        let page = parse_page(
+            html,
+            &page_url(),
+            &ParseRequest {
+                x_robots_tag: Some("noindex"),
+                respect_nofollow: false,
+                ..request
+            },
+        );
+        assert!(
+            !page.noindex,
+            "without respect_nofollow the directive is ignored"
+        );
+        assert!(page.extraction.is_some());
     }
 
     #[test]
