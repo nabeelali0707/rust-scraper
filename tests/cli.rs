@@ -294,6 +294,55 @@ async fn writes_stats_json_at_the_end_of_the_crawl() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn refuses_to_replace_outputs_without_overwrite() {
+    let site = MockSite::start().await;
+    site.html("/", page("Home", ""));
+    let dir = tempfile::tempdir().unwrap();
+    let jsonl = dir.path().join("items.jsonl");
+    let args = || {
+        let mut command = scraper();
+        command
+            .arg("--urls")
+            .arg(site.url("/"))
+            .args([
+                "--allow-ip",
+                "127.0.0.1/32",
+                "--delay-ms",
+                "0",
+                "--field",
+                "title=h1",
+            ])
+            .arg("--output-jsonl")
+            .arg(&jsonl);
+        command
+    };
+
+    let first = run(args()).await;
+    assert!(first.status.success());
+    let before = std::fs::read_to_string(&jsonl).unwrap();
+
+    let second = run(args()).await;
+    assert_eq!(second.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&second.stderr);
+    assert!(stderr.contains("already exists"), "{stderr}");
+    assert_eq!(
+        std::fs::read_to_string(&jsonl).unwrap(),
+        before,
+        "the existing file is untouched"
+    );
+
+    let mut overwrite = args();
+    overwrite.arg("--overwrite");
+    let third = run(overwrite).await;
+    assert!(
+        third.status.success(),
+        "{}",
+        String::from_utf8_lossy(&third.stderr)
+    );
+    assert_eq!(read_jsonl(&jsonl).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn streams_jsonl_records_on_stdout() {
     let site = MockSite::start().await;
     site.html("/", page("Streamed", ""));
