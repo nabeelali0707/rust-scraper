@@ -1211,6 +1211,7 @@ fn analyze(
         pagination: settings.pagination_selector.as_ref().filter(|_| paginate),
         respect_nofollow: settings.config.links.respect_nofollow
             && settings.config.crawl.respect_robots,
+        x_robots_tag: body.x_robots_tag.as_deref(),
         robots_token: &settings.robots_token,
     };
     if let Some(dir) = &settings.config.output.save_html {

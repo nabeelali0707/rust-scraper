@@ -134,6 +134,8 @@ pub struct ParseRequest<'a> {
     pub pagination: Option<&'a Selector>,
     /// Honor `<meta name="robots" content="nofollow">` for link discovery.
     pub respect_nofollow: bool,
+    /// `X-Robots-Tag` response headers, joined with `, `.
+    pub x_robots_tag: Option<&'a str>,
     /// Product token that may also be used as a meta tag name (e.g. `<meta name="rust-scraper">`).
     pub robots_token: &'a str,
 }
@@ -161,7 +163,9 @@ pub fn parse_page(html: &str, page_url: &Url, request: &ParseRequest<'_>) -> Par
         ..ParsedPage::default()
     };
 
-    page.nofollow = request.respect_nofollow && meta_nofollow(&document, request.robots_token);
+    page.nofollow = request.respect_nofollow
+        && (header_nofollow(request.x_robots_tag, request.robots_token)
+            || meta_nofollow(&document, request.robots_token));
     if page.nofollow {
         return page;
     }
@@ -283,6 +287,29 @@ fn document_base(document: &Html, page_url: &Url) -> Url {
         .and_then(|href| page_url.join(href.trim()).ok())
         .filter(|url| matches!(url.scheme(), "http" | "https"))
         .unwrap_or_else(|| page_url.clone())
+}
+
+/// True when an `X-Robots-Tag` value asks crawlers not to follow links. A value
+/// may name agents (`googlebot: nofollow`); only the generic form and values for
+/// our own token apply.
+fn header_nofollow(value: Option<&str>, robots_token: &str) -> bool {
+    let Some(value) = value else {
+        return false;
+    };
+    value.split(',').any(|directive| {
+        let directive = directive.trim();
+        let (agents, rule) = match directive.split_once(':') {
+            Some((agents, rule)) => (Some(agents.trim()), rule.trim()),
+            None => (None, directive),
+        };
+        let applies = match agents {
+            None => true,
+            Some(agents) => agents
+                .split_whitespace()
+                .any(|agent| !robots_token.is_empty() && agent.eq_ignore_ascii_case(robots_token)),
+        };
+        applies && (rule.eq_ignore_ascii_case("nofollow") || rule.eq_ignore_ascii_case("none"))
+    })
 }
 
 fn meta_nofollow(document: &Html, robots_token: &str) -> bool {
@@ -624,6 +651,39 @@ mod tests {
             ..request
         };
         assert_eq!(parse_page(nofollow, &page_url(), &ignored).links.len(), 1);
+    }
+
+    #[test]
+    fn honors_x_robots_tag_nofollow() {
+        let links = sel(DEFAULT_LINK_SELECTOR);
+        let html = r#"<html><body><a href="a.html">A</a></body></html>"#;
+        let request = |tag: &'static str| ParseRequest {
+            links: Some(&links),
+            respect_nofollow: true,
+            x_robots_tag: Some(tag),
+            robots_token: "rust-scraper",
+            ..ParseRequest::default()
+        };
+
+        let page = parse_page(html, &page_url(), &request("noindex, NOFOLLOW"));
+        assert!(page.nofollow);
+        assert!(page.links.is_empty(), "links are not followed");
+
+        let page = parse_page(html, &page_url(), &request("none"));
+        assert!(page.nofollow);
+
+        let page = parse_page(html, &page_url(), &request("googlebot: nofollow"));
+        assert!(!page.nofollow, "a rule for another agent does not apply");
+
+        let page = parse_page(
+            html,
+            &page_url(),
+            &request("otherbot: nofollow, rust-scraper: nofollow"),
+        );
+        assert!(page.nofollow, "a rule for our token applies");
+
+        let page = parse_page(html, &page_url(), &request("googlebot: nofollow"));
+        assert_eq!(page.links.len(), 1);
     }
 
     #[test]

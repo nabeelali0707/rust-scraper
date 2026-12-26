@@ -219,6 +219,58 @@ async fn meta_robots_nofollow_stops_link_discovery() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn x_robots_tag_nofollow_stops_link_discovery() {
+    let site = MockSite::start().await;
+    site.route(
+        "/",
+        Reply::Custom {
+            status: 200,
+            headers: vec![
+                ("content-type".into(), "text/html".into()),
+                ("x-robots-tag".into(), "noindex, nofollow".into()),
+            ],
+            body: page("Home", r#"<a href="/next">next</a>"#).into_bytes(),
+        },
+    )
+    .html("/next", page("Next", ""));
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/")]);
+    config.crawl.max_depth = 1;
+
+    let report = crawl(config).await;
+
+    assert_eq!(
+        report.stats.records_extracted, 1,
+        "the page is still extracted"
+    );
+    assert_eq!(site.hits_for("/next"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn x_robots_tag_rules_for_other_agents_are_ignored() {
+    let site = MockSite::start().await;
+    site.route(
+        "/",
+        Reply::Custom {
+            status: 200,
+            headers: vec![
+                ("content-type".into(), "text/html".into()),
+                ("x-robots-tag".into(), "googlebot: nofollow".into()),
+            ],
+            body: page("Home", r#"<a href="/next">next</a>"#).into_bytes(),
+        },
+    )
+    .html("/next", page("Next", ""));
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/")]);
+    config.crawl.max_depth = 1;
+
+    crawl(config).await;
+
+    assert_eq!(site.hits_for("/next"), 1, "the rule is for another bot");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn respect_nofollow_false_follows_meta_nofollow_pages() {
     let site = MockSite::start().await;
     site.html(
