@@ -47,6 +47,10 @@ crawl from a checkpoint without losing or duplicating records.
   filters for extraction and link discovery.
 - **Two output formats.** Streaming JSON Lines and RFC 4180 CSV, plus a
   JSON Lines failures log and an end-of-run summary.
+- **Sitemap seeds.** `--sitemap` reads a `sitemap.xml` or sitemap index and
+  turns every listed page into a seed.
+- **Custom headers.** `--header "NAME: VALUE"` sends extra request headers, and
+  `--save-html DIR` keeps the HTML of every page for debugging.
 
 ## Install
 
@@ -130,6 +134,7 @@ the effective configuration as TOML.
 | `--requests-per-sec RATE` | — | Maximum requests per second per origin. The stricter of this and `--delay-ms` wins. |
 | `--same-domain BOOL` | `true` | Only follow links on the seeds' domains. Pass `--same-domain=false` to allow any domain. |
 | `--allowed-domain DOMAIN` | — | Extra domain (and its subdomains) that links may lead to. Repeatable. |
+| `--sitemap URL` | — | Add every page URL in a `sitemap.xml` (or sitemap index) as a seed. Repeatable. |
 | `--link-selector CSS` | `a[href], area[href]` | CSS selector for link discovery. |
 | `--include REGEX` | — | Follow only links whose URL matches. Repeatable. |
 | `--exclude REGEX` | — | Never follow links whose URL matches. Repeatable. |
@@ -241,6 +246,7 @@ delay_ms = 1000
 requests_per_sec = 1.0               # optional; stricter than delay_ms wins
 same_domain = true
 allowed_domains = ["cdn.example.com"] # extra domains links may lead to
+sitemaps = ["https://books.toscrape.com/sitemap.xml"] # optional extra seeds
 respect_robots = true
 max_crawl_delay_secs = 60
 max_frontier = 100_000
@@ -564,8 +570,9 @@ found in HTML.
 - No JavaScript rendering. Only the HTML the server returns is parsed. For
   client-rendered sites, use a headless browser and feed the rendered HTML to a
   parser instead.
-- No `sitemap.xml` support. Start from a URL that links to what you need, or put
-  the sitemap URLs in a `--urls-file`.
+- Sitemaps are read once at start-up, up to 100 files and `max_frontier` URLs.
+  Later changes to a sitemap need a new run. A sitemap redirect is logged and
+  skipped: give the final URL to `--sitemap`.
 - One record layout per run. All pages share the same field list; use
   `extract.pages` to choose which pages produce records.
 - Resume state is tied to the tool's checkpoint format and to one extraction
