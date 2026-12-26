@@ -410,6 +410,7 @@ The crawl always prints a summary to stderr, even with `-q`:
   parse misses       0
   records extracted  58
   links queued       214
+  sitemap seeds      52
   redirects followed 3
   retries            1
   downloaded         2.4 MiB
