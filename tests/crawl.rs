@@ -235,6 +235,62 @@ async fn reports_parse_misses_and_invalid_items() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pagination_stops_at_the_hop_limit() {
+    let site = MockSite::start().await;
+    for n in 1..=5 {
+        site.html(
+            &format!("/list?page={n}"),
+            page(
+                &format!("Page {n}"),
+                &format!(r#"<a class="next" href="/list?page={}">next</a>"#, n + 1),
+            ),
+        );
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/list?page=1")]);
+    config.pagination.selector = Some("a.next".into());
+    config.pagination.max_hops = 2;
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.stats.pages_fetched, 3, "page 1 plus two hops");
+    assert_eq!(site.hits_for("/list?page=3"), 1);
+    assert_eq!(site.hits_for("/list?page=4"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pagination_does_not_increase_depth() {
+    let site = MockSite::start().await;
+    site.html(
+        "/list?page=1",
+        page(
+            "Page 1",
+            r#"<a class="next" href="/list?page=2">next</a><a href="/detail">detail</a>"#,
+        ),
+    )
+    .html(
+        "/list?page=2",
+        page("Page 2", r#"<a href="/deep">deep</a>"#),
+    )
+    .html("/detail", page("Detail", ""))
+    .html("/deep", page("Deep", ""));
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/list?page=1")]);
+    config.pagination.selector = Some("a.next".into());
+    config.crawl.max_depth = 1;
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.stats.pages_fetched, 4);
+    assert_eq!(
+        site.hits_for("/deep"),
+        1,
+        "page 2 is still at depth 0, so its links are at depth 1 and allowed"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn link_selector_limits_discovery() {
     let site = MockSite::start().await;
     site.html(
