@@ -227,7 +227,7 @@ async fn x_robots_tag_nofollow_stops_link_discovery() {
             status: 200,
             headers: vec![
                 ("content-type".into(), "text/html".into()),
-                ("x-robots-tag".into(), "noindex, nofollow".into()),
+                ("x-robots-tag".into(), "nofollow".into()),
             ],
             body: page("Home", r#"<a href="/next">next</a>"#).into_bytes(),
         },
