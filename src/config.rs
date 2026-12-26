@@ -217,7 +217,7 @@ pub struct Cli {
     )]
     pub respect_nofollow: Option<bool>,
 
-    /// CSS selector for link discovery [default: a[href], area[href]].
+    /// CSS selector for link discovery (default: `a[href], area[href]`).
     #[arg(long, value_name = "SELECTOR")]
     pub link_selector: Option<String>,
 
