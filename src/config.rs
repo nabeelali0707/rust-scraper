@@ -6,7 +6,7 @@
 //! silently ignored setting. Every selector and regex is compiled exactly once,
 //! in [`Settings::from_config`], and reused for the whole crawl.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -179,6 +179,10 @@ pub struct Cli {
     #[arg(long, value_name = "UA")]
     pub user_agent: Option<String>,
 
+    /// Extra request header, as `NAME: VALUE`. Repeatable; a later value wins.
+    #[arg(long = "header", value_name = "NAME: VALUE")]
+    pub headers: Vec<String>,
+
     /// Product token matched against robots.txt groups [default: the User-Agent up to the first `/`].
     #[arg(long, value_name = "TOKEN")]
     pub robots_token: Option<String>,
@@ -332,6 +336,10 @@ impl Cli {
             config.http.cookies = false;
         }
         set(&mut config.http.user_agent, self.user_agent.clone());
+        for spec in &self.headers {
+            let (name, value) = parse_header_arg(spec)?;
+            config.http.headers.insert(name, value);
+        }
         if self.robots_token.is_some() {
             config.http.robots_token = self.robots_token.clone();
         }
@@ -490,6 +498,9 @@ pub struct HttpConfig {
     pub cookies: bool,
     /// MIME types that are parsed; anything else is skipped without downloading the body.
     pub accept_content_types: Vec<String>,
+    /// Extra request headers sent with every request (name → value).
+    /// Set `User-Agent` with [`HttpConfig::user_agent`] instead.
+    pub headers: BTreeMap<String, String>,
 }
 
 impl Default for HttpConfig {
@@ -509,6 +520,7 @@ impl Default for HttpConfig {
             use_env_proxy: true,
             cookies: true,
             accept_content_types: vec!["text/html".into(), "application/xhtml+xml".into()],
+            headers: BTreeMap::new(),
         }
     }
 }
@@ -765,6 +777,8 @@ pub struct Settings {
     pub csv_columns: Vec<String>,
     /// Identifies the output schema; a checkpoint only resumes with a matching one.
     pub fingerprint: String,
+    /// Extra headers sent with every request (from `http.headers` / `--header`).
+    pub request_headers: reqwest::header::HeaderMap,
 }
 
 impl Settings {
@@ -831,6 +845,7 @@ impl Settings {
              (set http.robots_token)"
         );
 
+        let request_headers = compile_headers(&config.http)?;
         let proxies = resolve_proxies(&config.http)?;
         let failures_path = validate_outputs(&config.output)?;
 
@@ -857,6 +872,7 @@ impl Settings {
             failures_path,
             csv_columns,
             fingerprint,
+            request_headers,
         })
     }
 
@@ -907,7 +923,51 @@ fn validate_http(http: &HttpConfig) -> Result<()> {
         !http.accept_content_types.is_empty(),
         "http.accept_content_types must list at least one MIME type"
     );
+    compile_headers(http)?;
     Ok(())
+}
+
+/// Header names the client owns; setting them would break the request.
+const RESERVED_HEADERS: [&str; 4] = ["host", "content-length", "connection", "transfer-encoding"];
+
+/// Builds the header map for the shared client, rejecting bad names and values.
+pub fn compile_headers(http: &HttpConfig) -> Result<reqwest::header::HeaderMap> {
+    let mut map = reqwest::header::HeaderMap::new();
+    for (name, value) in &http.headers {
+        let name = name.trim();
+        let header = reqwest::header::HeaderName::from_bytes(name.as_bytes())
+            .map_err(|_| anyhow!("http.headers: `{name}` is not a valid header name"))?;
+        ensure!(
+            !RESERVED_HEADERS.contains(&header.as_str()),
+            "http.headers: `{header}` is set by the client and cannot be overridden"
+        );
+        ensure!(
+            header != reqwest::header::USER_AGENT,
+            "http.headers: set the User-Agent with http.user_agent (--user-agent), not http.headers"
+        );
+        let value = reqwest::header::HeaderValue::from_str(value.trim()).map_err(|_| {
+            anyhow!("http.headers: value of `{header}` is not a valid HTTP header value")
+        })?;
+        map.insert(header, value);
+    }
+    Ok(map)
+}
+
+/// Parses a `--header "NAME: VALUE"` argument.
+fn parse_header_arg(spec: &str) -> Result<(String, String)> {
+    let Some((name, value)) = spec.split_once(':') else {
+        bail!("invalid --header `{spec}`: expected the form `NAME: VALUE`");
+    };
+    let (name, value) = (name.trim(), value.trim());
+    ensure!(
+        !name.is_empty(),
+        "invalid --header `{spec}`: the name is empty"
+    );
+    ensure!(
+        !value.is_empty(),
+        "invalid --header `{spec}`: the value is empty"
+    );
+    Ok((name.to_owned(), value.to_owned()))
 }
 
 fn validate_crawl(crawl: &CrawlConfig) -> Result<()> {
@@ -1849,6 +1909,58 @@ mod tests {
         assert!(config.http.cookies);
         cli.apply(&mut config).unwrap();
         assert!(!config.http.cookies);
+    }
+
+    #[test]
+    fn cli_parses_extra_headers() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--header",
+            "Accept-Language: en-GB",
+            "--header",
+            "X-Trace:abc",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(config.http.headers["Accept-Language"], "en-GB");
+        assert_eq!(config.http.headers["X-Trace"], "abc");
+        let settings = Settings::from_config(config).unwrap();
+        assert_eq!(settings.request_headers["accept-language"], "en-GB");
+    }
+
+    #[test]
+    fn rejects_bad_headers() {
+        for spec in ["no-colon", ": value", "Name:"] {
+            let cli = Cli::parse_from([
+                "rust-scraper",
+                "--urls",
+                "https://a.example/",
+                "--header",
+                spec,
+            ]);
+            let mut config = minimal();
+            assert!(cli.apply(&mut config).is_err(), "`{spec}` must be rejected");
+        }
+
+        let mut config = minimal();
+        config
+            .http
+            .headers
+            .insert("host".into(), "other.example".into());
+        assert!(error_of(config).contains("cannot be overridden"));
+
+        let mut config = minimal();
+        config
+            .http
+            .headers
+            .insert("User-Agent".into(), "Other/1.0".into());
+        assert!(error_of(config).contains("--user-agent"));
+
+        let mut config = minimal();
+        config.http.headers.insert("X-Bad Name".into(), "v".into());
+        assert!(error_of(config).contains("not a valid header name"));
     }
 
     #[test]

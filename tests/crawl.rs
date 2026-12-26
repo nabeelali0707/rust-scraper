@@ -233,3 +233,31 @@ async fn reports_parse_misses_and_invalid_items() {
     assert_eq!(misses[0]["status"], 200);
     assert!(misses[0]["reason"].as_str().unwrap().contains("div.item"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sends_configured_request_headers() {
+    let site = MockSite::start().await;
+    site.html("/", page("Home", ""));
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/")]);
+    config
+        .http
+        .headers
+        .insert("Accept-Language".into(), "en-GB".into());
+    config
+        .http
+        .headers
+        .insert("X-Api-Key".into(), "s3cret".into());
+
+    crawl(config).await;
+
+    let hit = &site.hits()[0];
+    assert_eq!(hit.header("accept-language"), Some("en-GB"));
+    assert_eq!(hit.header("x-api-key"), Some("s3cret"));
+    assert!(
+        hit.header("accept")
+            .is_some_and(|accept| accept.contains("text/html")),
+        "the default Accept header stays in place"
+    );
+}

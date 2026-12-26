@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result};
-use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderValue, LOCATION, RETRY_AFTER};
+use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderValue, LOCATION, RETRY_AFTER};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -187,11 +187,11 @@ impl Fetcher {
     /// Builds the client from validated settings.
     pub fn new(settings: &Settings, limiter: Arc<HostLimiter>) -> Result<Self> {
         let http = &settings.config.http;
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            ACCEPT,
-            HeaderValue::from_static("text/html,application/xhtml+xml;q=0.9,*/*;q=0.5"),
-        );
+        let mut headers = settings.request_headers.clone();
+        // The scraper's own Accept is only a default: an explicit header wins.
+        headers.entry(ACCEPT).or_insert(HeaderValue::from_static(
+            "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+        ));
 
         let mut builder = reqwest::Client::builder()
             .user_agent(http.user_agent.as_str())

@@ -65,6 +65,18 @@ pub struct Hit {
     pub path: String,
     pub at: Instant,
     pub user_agent: Option<String>,
+    /// Lower-case name → value, as the server saw them.
+    pub headers: Vec<(String, String)>,
+}
+
+impl Hit {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        let name = name.to_ascii_lowercase();
+        self.headers
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.as_str())
+    }
 }
 
 struct Route {
@@ -194,6 +206,16 @@ async fn handle(State(state): State<Arc<SiteState>>, request: Request) -> Respon
         .get(header::USER_AGENT)
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
+    let headers = request
+        .headers()
+        .iter()
+        .map(|(name, value)| {
+            (
+                name.as_str().to_ascii_lowercase(),
+                value.to_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect();
 
     let nth = {
         let mut hits = state.hits.lock().unwrap();
@@ -201,6 +223,7 @@ async fn handle(State(state): State<Arc<SiteState>>, request: Request) -> Respon
             path: path.clone(),
             at: Instant::now(),
             user_agent,
+            headers,
         });
         let nth = hits.iter().filter(|hit| hit.path == path).count();
         if let Some(trigger) = state.trigger.lock().unwrap().as_ref() {
