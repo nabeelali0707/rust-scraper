@@ -378,6 +378,40 @@ async fn link_selector_limits_discovery() {
     assert_eq!(site.hits_for("/nav"), 0);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn keeps_cookies_between_requests_unless_disabled() {
+    for (cookies, expect) in [(true, Some("session=abc")), (false, None)] {
+        let site = MockSite::start().await;
+        site.route(
+            "/",
+            Reply::Custom {
+                status: 200,
+                headers: vec![
+                    ("content-type".into(), "text/html".into()),
+                    ("set-cookie".into(), "session=abc; Path=/".into()),
+                ],
+                body: page("Home", r#"<a href="/next">next</a>"#).into_bytes(),
+            },
+        )
+        .html("/next", page("Next", ""));
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = test_config(dir.path(), vec![site.url("/")]);
+        config.crawl.max_depth = 1;
+        config.crawl.concurrency = 1;
+        config.http.cookies = cookies;
+
+        crawl(config).await;
+
+        let hit = site
+            .hits()
+            .into_iter()
+            .find(|hit| hit.path == "/next")
+            .expect("/next was fetched");
+        assert_eq!(hit.header("cookie"), expect, "cookies={cookies}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn csv_escapes_spreadsheet_formulas() {
     let site = MockSite::start().await;
