@@ -247,6 +247,33 @@ async fn x_robots_tag_nofollow_stops_link_discovery() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn x_robots_tag_noindex_skips_extraction() {
+    let site = MockSite::start().await;
+    site.route(
+        "/",
+        Reply::Custom {
+            status: 200,
+            headers: vec![
+                ("content-type".into(), "text/html".into()),
+                ("x-robots-tag".into(), "noindex".into()),
+            ],
+            body: page("Private", "").into_bytes(),
+        },
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let config = test_config(dir.path(), vec![site.url("/")]);
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.stats.pages_fetched, 1);
+    assert_eq!(report.stats.records_extracted, 0, "the page is not indexed");
+    assert_eq!(
+        report.stats.parse_misses, 0,
+        "noindex is not a selector problem"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn x_robots_tag_rules_for_other_agents_are_ignored() {
     let site = MockSite::start().await;
     site.route(
