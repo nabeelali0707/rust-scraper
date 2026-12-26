@@ -68,6 +68,7 @@ fn help_documents_the_required_flags() {
         "--max-crawl-delay-secs",
         "--checkpoint-interval-secs",
         "--csv-list-separator",
+        "--header",
     ] {
         assert!(help.contains(flag), "--help does not mention {flag}");
     }

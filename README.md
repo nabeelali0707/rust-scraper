@@ -140,6 +140,17 @@ the effective configuration as TOML.
 | `--no-cookies` | off | Do not store cookies between requests. |
 | `--user-agent UA` | `rust-scraper/<version> (+repository URL)` | One descriptive identity, never rotated. |
 | `--robots-token TOKEN` | `User-Agent` up to the first `/` | Product token matched against `robots.txt` groups. |
+| `--header "NAME: VALUE"` | — | Extra request header, for example `--header "Accept-Language: en-GB"`. Repeatable; a later value wins. |
+
+`--header` cannot set `Host`, `Content-Length`, `Connection` or
+`Transfer-Encoding`, and it cannot set `User-Agent` — use `--user-agent` for
+that. In a config file the same headers are a table:
+
+```toml
+[http.headers]
+"Accept-Language" = "en-GB"
+"X-Api-Key" = "secret"
+```
 
 ### Extraction
 
@@ -215,6 +226,9 @@ proxy = "http://proxy.example:3128"   # optional
 use_env_proxy = true
 cookies = true
 accept_content_types = ["text/html", "application/xhtml+xml"]
+
+[http.headers]                        # optional extra request headers
+"Accept-Language" = "en-GB"
 
 [crawl]
 max_pages = 60

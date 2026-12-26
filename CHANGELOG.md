@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format follows
 
 - CLI and TOML/JSON config with strict validation (unknown keys are errors).
 - Seed URLs can be read from a text file with `--urls-file`.
+- Extra request headers with `--header "NAME: VALUE"` or the `http.headers`
+  config table. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`
+  and `User-Agent` are rejected there.
 - CLI flags for the remaining config keys: `--max-frontier`, `--robots-token`,
   `--no-cookies`, `--connect-timeout-secs`, `--backoff-base-ms`,
   `--backoff-max-ms`, `--max-retry-after-secs`, `--allowed-domain`,
