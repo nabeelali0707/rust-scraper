@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows
 
 - CLI and TOML/JSON config with strict validation (unknown keys are errors).
 - Seed URLs can be read from a text file with `--urls-file`.
+- `--save-html DIR` keeps the HTML of every fetched page, named by URL hash.
 - `--fail-on-failures` exits with code `3` when any page failed, for CI use.
 - Extra request headers with `--header "NAME: VALUE"` or the `http.headers`
   config table. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`

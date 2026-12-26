@@ -174,6 +174,7 @@ attribute of the item element itself.
 | `--output-csv PATH` | — | CSV output. Cannot be stdout. |
 | `--failures PATH` | `failures.jsonl` next to the first output file | Where failed URLs are logged. |
 | `--stats-json PATH` | — | Write the end-of-run statistics as one JSON object. |
+| `--save-html DIR` | — | Save the HTML of every fetched page in `DIR`. Files are named `<hash>-<page>.html`. |
 | `--resume-state PATH` | — | Checkpoint file. Created if missing; an interrupted crawl resumes from it. |
 | `--checkpoint-interval-secs SECS` | `10` | Seconds between checkpoints. |
 | `--csv-list-separator TEXT` | `" | "` | Separator that joins multi-valued fields in CSV cells. |
@@ -284,6 +285,7 @@ checkpoint = "out/books-state.json"
 checkpoint_interval_secs = 10
 csv_list_separator = " | "
 csv_escape_formulas = true
+save_html = "out/pages"               # optional: keep every fetched page
 
 [security]
 allow_private_networks = false
