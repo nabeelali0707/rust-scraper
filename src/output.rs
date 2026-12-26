@@ -472,6 +472,8 @@ pub struct RunStats {
     pub links_invalid: u64,
     pub links_dropped: u64,
     pub retries: u64,
+    /// URLs taken from sitemaps and added as seeds.
+    pub sitemap_urls: u64,
     pub bytes_downloaded: u64,
     pub skipped_by_reason: BTreeMap<String, u64>,
     pub failed_by_kind: BTreeMap<String, u64>,
@@ -570,6 +572,9 @@ impl CrawlReport {
             format!("  downloaded         {}", human_bytes(s.bytes_downloaded)),
             format!("  elapsed            {}", human_duration(self.elapsed)),
         ];
+        if s.sitemap_urls > 0 {
+            lines.push(format!("  sitemap seeds      {}", s.sitemap_urls));
+        }
         if s.pages_failed > 0 || s.parse_misses > 0 {
             lines.push(format!(
                 "  failures log       {}",

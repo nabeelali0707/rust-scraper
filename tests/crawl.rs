@@ -515,6 +515,7 @@ async fn seeds_a_crawl_from_a_sitemap() {
 
     assert_eq!(report.status, CrawlStatus::Completed);
     assert_eq!(report.stats.pages_fetched, 2);
+    assert_eq!(report.stats.sitemap_urls, 2);
     assert_eq!(report.stats.pages_failed, 0);
     let mut titles: Vec<String> = read_jsonl(&dir.path().join("items.jsonl"))
         .iter()
@@ -541,6 +542,10 @@ async fn sitemap_urls_outside_the_crawl_scope_are_dropped() {
     let report = crawl(config).await;
 
     assert_eq!(report.stats.pages_fetched, 1);
+    assert_eq!(
+        report.stats.sitemap_urls, 1,
+        "the out-of-scope URL is not counted"
+    );
     assert_eq!(site.hits_for("/a"), 1);
     assert_eq!(
         report.stats.pages_failed, 0,

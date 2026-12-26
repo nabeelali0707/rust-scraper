@@ -509,6 +509,9 @@ impl Crawler {
 
         let mut coordinator =
             Coordinator::new(Arc::clone(&settings), scope, outputs, checkpoint, seeds);
+        // Sitemaps are re-read on every run, so this is the count for this run,
+        // not a running total across resumes.
+        coordinator.stats.sitemap_urls = sitemap_seeds.len() as u64;
         for (raw, parsed) in parsed_seeds.into_iter().chain(sitemap_seeds) {
             coordinator.add_seed(&raw, parsed)?;
         }
