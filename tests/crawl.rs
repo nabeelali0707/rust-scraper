@@ -235,6 +235,42 @@ async fn reports_parse_misses_and_invalid_items() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn allowed_domains_admit_links_that_leave_the_seed_domain() {
+    let site = MockSite::start().await;
+    site.html(
+        "/",
+        page(
+            "Home",
+            r#"<a href="/local">local</a><a href="https://other.example/x">foreign</a>"#,
+        ),
+    )
+    .html("/local", page("Local", ""));
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/")]);
+    config.crawl.max_depth = 1;
+    config.crawl.allowed_domains = vec!["other.example".into()];
+
+    let report = crawl(config).await;
+
+    assert_eq!(
+        report.stats.links_enqueued, 2,
+        "the foreign link is admitted"
+    );
+    assert_eq!(
+        report.stats.pages_failed, 1,
+        "other.example does not resolve"
+    );
+    assert_eq!(
+        report.stats.failed_by_kind.get("robots_unreachable"),
+        Some(&1),
+        "the foreign URL is queued, and its robots.txt fails to load"
+    );
+    let failures = failures_of(dir.path(), "robots_unreachable");
+    assert_eq!(failures[0]["url"], "https://other.example/x");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn same_domain_drops_foreign_links_without_requests() {
     let site = MockSite::start().await;
     site.html(
