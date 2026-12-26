@@ -234,6 +234,60 @@ async fn reports_parse_misses_and_invalid_items() {
     assert!(misses[0]["reason"].as_str().unwrap().contains("div.item"));
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn applies_include_and_exclude_link_filters() {
+    let site = MockSite::start().await;
+    site.html(
+        "/",
+        page(
+            "Home",
+            r#"<a href="/docs/guide">guide</a>
+               <a href="/docs/api">api</a>
+               <a href="/blog/post">post</a>"#,
+        ),
+    )
+    .html("/docs/guide", page("Guide", ""))
+    .html("/docs/api", page("API", ""))
+    .html("/blog/post", page("Post", ""));
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/")]);
+    config.crawl.max_depth = 1;
+    config.links.include = vec!["/docs/".into()];
+    config.links.exclude = vec!["/api".into()];
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.stats.pages_fetched, 2, "home + /docs/guide");
+    assert_eq!(site.hits_for("/docs/guide"), 1);
+    assert_eq!(site.hits_for("/docs/api"), 0, "exclude wins");
+    assert_eq!(site.hits_for("/blog/post"), 0, "not included");
+    assert_eq!(report.stats.links_enqueued, 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn only_requests_configured_link_extensions() {
+    let site = MockSite::start().await;
+    site.html(
+        "/",
+        page(
+            "Home",
+            r#"<a href="/report.pdf">pdf</a><a href="/notes.txt">txt</a>"#,
+        ),
+    )
+    .route("/notes.txt", Reply::text("text/plain", "notes"));
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/")]);
+    config.crawl.max_depth = 1;
+    config.links.skip_extensions = vec!["txt".into()];
+
+    crawl(config).await;
+
+    assert_eq!(site.hits_for("/report.pdf"), 1, "pdf is no longer skipped");
+    assert_eq!(site.hits_for("/notes.txt"), 0);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn seeds_a_crawl_from_a_sitemap() {
     let site = MockSite::start().await;
