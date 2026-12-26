@@ -525,6 +525,30 @@ async fn seeds_a_crawl_from_a_sitemap() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sitemap_urls_outside_the_crawl_scope_are_dropped() {
+    let site = MockSite::start().await;
+    let xml = format!(
+        "<urlset><url><loc>{}</loc></url><url><loc>https://other.example/x</loc></url></urlset>",
+        site.url("/a")
+    );
+    site.route("/sitemap.xml", Reply::text("application/xml", xml));
+    site.html("/a", page("A", ""));
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), Vec::new());
+    config.crawl.sitemaps = vec![site.url("/sitemap.xml")];
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.stats.pages_fetched, 1);
+    assert_eq!(site.hits_for("/a"), 1);
+    assert_eq!(
+        report.stats.pages_failed, 0,
+        "the foreign URL is dropped by scope, not attempted"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn follows_a_sitemap_index() {
     let site = MockSite::start().await;
     let index = format!(
