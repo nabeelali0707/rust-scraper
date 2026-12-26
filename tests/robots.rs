@@ -217,3 +217,22 @@ async fn meta_robots_nofollow_stops_link_discovery() {
     );
     assert_eq!(site.hits_for("/next"), 0);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn respect_nofollow_false_follows_meta_nofollow_pages() {
+    let site = MockSite::start().await;
+    site.html(
+        "/",
+        r#"<html><head><meta name="robots" content="nofollow"></head>
+           <body><h1>Home</h1><a href="/next">next</a></body></html>"#,
+    )
+    .html("/next", page("Next", ""));
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/")]);
+    config.crawl.max_depth = 1;
+    config.links.respect_nofollow = false;
+
+    crawl(config).await;
+
+    assert_eq!(site.hits_for("/next"), 1);
+}
