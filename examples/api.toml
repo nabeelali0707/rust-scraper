@@ -1,0 +1,89 @@
+# Example crawl of a site behind an API key, with a token in a header and a
+# JSON-LD extraction. Use this as a starting point for a partner site that
+# gives you access and rules instead of a robots.txt policy.
+#
+#   cargo run --release -- --config examples/api.toml
+#
+# The token is read from the environment by your shell, not stored here:
+#
+#   rust-scraper --config examples/api.toml \
+#     --header "Authorization: Bearer $API_TOKEN"
+#
+# CLI flags override this file, so the header can also live in the shell alias.
+
+seeds = ["https://partner.example/catalogue"]
+
+[http]
+user_agent = "rust-scraper/0.1 (+mailto:you@example.com)"
+timeout_secs = 20
+connect_timeout_secs = 5
+max_body_bytes = 2_097_152         # 2 MiB is plenty for these pages
+max_redirects = 3
+retries = 2
+backoff_base_ms = 400
+max_retry_after_secs = 60
+# The partner site serves JSON pages, so accept them next to HTML.
+accept_content_types = ["text/html", "application/json"]
+
+# Static headers sent with every request. Keep secrets out of this file.
+[http.headers]
+"Accept-Language" = "en"
+"X-Client" = "rust-scraper"
+
+[crawl]
+max_pages = 500
+max_depth = 2
+concurrency = 4
+per_origin_concurrency = 2
+delay_ms = 250                      # the partner asks for 4 requests per second
+same_domain = true
+allowed_domains = []
+respect_robots = false              # access is granted by contract, not robots.txt
+max_frontier = 10_000
+sitemaps = ["https://partner.example/sitemap.xml"]
+
+[links]
+# Catalogue pages link to product pages and to "next" pages only.
+include = ['^https://partner\.example/(catalogue|product)/']
+exclude = ['/catalogue\?sort=']
+# Never request files we cannot parse.
+skip_extensions = ["pdf", "zip", "png", "jpg", "jpeg", "gif", "svg", "mp4", "css", "js"]
+
+[pagination]
+selector = "a[rel=next]"
+max_hops = 20
+
+[extract]
+item = "li.product-card"
+pages = ['/catalogue']
+
+[[extract.fields]]
+name = "sku"
+selector = "span.sku"
+required = true
+
+[[extract.fields]]
+name = "name"
+selector = "h2"
+required = true
+
+[[extract.fields]]
+name = "price"
+selector = "span.price"
+attr = "data-amount"
+
+[[extract.fields]]
+name = "url"
+selector = "a.product-link"
+attr = "href"
+
+[output]
+jsonl = "out/partner.jsonl"
+csv = "out/partner.csv"
+failures = "out/partner-failures.jsonl"
+checkpoint = "out/partner-state.json"
+checkpoint_interval_secs = 15
+
+[security]
+allow_private_networks = false
+allowed_ips = []
