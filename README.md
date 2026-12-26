@@ -442,8 +442,11 @@ the `AcmeBot` group).
 - A disallowed URL is skipped and counted under `robots_disallowed`.
 - A `Crawl-delay` longer than `crawl.max_crawl_delay_secs` skips the origin.
 - `<meta name="robots" content="nofollow">` stops link discovery on that page.
-- An `X-Robots-Tag: nofollow` response header does the same. A rule that names
-  another agent (`googlebot: nofollow`) does not apply to this crawler.
+- `noindex` (`<meta name="robots" content="noindex">` or
+  `X-Robots-Tag: noindex`) skips extraction on that page; links are still
+  followed unless the page also says `nofollow`.
+- An `X-Robots-Tag: nofollow` response header stops link discovery. A rule that
+  names another agent (`googlebot: nofollow`) does not apply to this crawler.
 - A missing `robots.txt` allows the origin; an unreachable one disallows it
   (`robots_unreachable` in the failures log).
 - Redirect hops are checked against `robots.txt` as well as the target's scope.
