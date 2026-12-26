@@ -21,6 +21,10 @@ backoff_max_ms = 30_000
 max_retry_after_secs = 120        # longer Retry-After values fail the URL
 accept_content_types = ["text/html", "application/xhtml+xml"]
 
+# Extra headers sent with every request (same as --header "NAME: VALUE").
+# [http.headers]
+# "Accept-Language" = "en-GB"
+
 [crawl]
 max_pages = 60                    # listing pages + detail pages
 max_depth = 1                     # listing page -> book detail page
@@ -32,6 +36,7 @@ allowed_domains = []              # extra domains links may lead to
 respect_robots = true             # robots.txt Crawl-delay wins if it is larger
 max_crawl_delay_secs = 60
 max_frontier = 100_000
+sitemaps = []                     # e.g. ["https://books.toscrape.com/sitemap.xml"]
 
 [links]
 selector = "a[href], area[href]"
@@ -90,6 +95,7 @@ checkpoint = "out/books-state.json"   # same as --resume-state
 checkpoint_interval_secs = 10
 csv_list_separator = " | "
 csv_escape_formulas = true
+# save_html = "out/pages"         # keep the HTML of every fetched page
 
 [security]
 allow_private_networks = false
