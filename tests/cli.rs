@@ -294,6 +294,48 @@ async fn writes_stats_json_at_the_end_of_the_crawl() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn streams_jsonl_records_on_stdout() {
+    let site = MockSite::start().await;
+    site.html("/", page("Streamed", ""));
+    let dir = tempfile::tempdir().unwrap();
+
+    let mut command = scraper();
+    command
+        .arg("--urls")
+        .arg(site.url("/"))
+        .args([
+            "--allow-ip",
+            "127.0.0.1/32",
+            "--delay-ms",
+            "0",
+            "--field",
+            "title=h1",
+            "--output-jsonl",
+            "-",
+        ])
+        .arg("--failures")
+        .arg(dir.path().join("failures.jsonl"));
+    let output = run(command).await;
+
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let records: Vec<serde_json::Value> = stdout
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("each stdout line is JSON"))
+        .collect();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["title"], "Streamed");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("crawl summary"),
+        "logs and summary go to stderr"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn saves_page_html_when_asked() {
     let site = MockSite::start().await;
     site.html("/", page("One", r#"<a href="/two">two</a>"#));
