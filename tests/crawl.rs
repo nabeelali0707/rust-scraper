@@ -235,6 +235,32 @@ async fn reports_parse_misses_and_invalid_items() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn same_domain_drops_foreign_links_without_requests() {
+    let site = MockSite::start().await;
+    site.html(
+        "/",
+        page(
+            "Home",
+            r#"<a href="/local">local</a><a href="https://other.example/x">foreign</a>"#,
+        ),
+    )
+    .html("/local", page("Local", ""));
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/")]);
+    config.crawl.max_depth = 1;
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.stats.pages_fetched, 2);
+    assert_eq!(
+        report.stats.links_enqueued, 1,
+        "the foreign link never enters the queue, so it is never resolved"
+    );
+    assert_eq!(report.stats.pages_failed, 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pagination_stops_at_the_hop_limit() {
     let site = MockSite::start().await;
     for n in 1..=5 {
