@@ -221,6 +221,15 @@ pub struct Cli {
     #[arg(long, value_name = "SELECTOR")]
     pub link_selector: Option<String>,
 
+    /// Never request URLs with this file extension. Repeatable; replaces the
+    /// built-in binary list.
+    #[arg(long = "skip-extension", value_name = "EXT")]
+    pub skip_extensions: Vec<String>,
+
+    /// Ignore HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY.
+    #[arg(long)]
+    pub no_env_proxy: bool,
+
     /// Only follow discovered links whose URL matches this regex. Repeatable.
     #[arg(long = "include", value_name = "REGEX")]
     pub include: Vec<String>,
@@ -378,6 +387,17 @@ impl Cli {
         config.crawl.sitemaps.extend(self.sitemaps.iter().cloned());
         if let Some(selector) = &self.link_selector {
             config.links.selector.clone_from(selector);
+        }
+        if !self.skip_extensions.is_empty() {
+            config.links.skip_extensions = self
+                .skip_extensions
+                .iter()
+                .map(|ext| ext.trim().trim_start_matches('.').to_ascii_lowercase())
+                .filter(|ext| !ext.is_empty())
+                .collect();
+        }
+        if self.no_env_proxy {
+            config.http.use_env_proxy = false;
         }
         config.links.include.extend(self.include.iter().cloned());
         config.links.exclude.extend(self.exclude.iter().cloned());
@@ -1948,6 +1968,42 @@ mod tests {
         assert!(config.http.cookies);
         cli.apply(&mut config).unwrap();
         assert!(!config.http.cookies);
+    }
+
+    #[test]
+    fn cli_replaces_skipped_extensions() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--skip-extension",
+            "PDF",
+            "--skip-extension",
+            ".zip",
+        ]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(config.links.skip_extensions, ["pdf", "zip"]);
+        let settings = Settings::from_config(config).unwrap();
+        assert!(settings.skip_extensions.contains("pdf"));
+        assert!(
+            !settings.skip_extensions.contains("png"),
+            "the flag replaces the built-in list"
+        );
+    }
+
+    #[test]
+    fn cli_can_disable_environment_proxies() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--no-env-proxy",
+        ]);
+        let mut config = minimal();
+        config.http.use_env_proxy = true;
+        cli.apply(&mut config).unwrap();
+        assert!(!config.http.use_env_proxy);
     }
 
     #[test]
