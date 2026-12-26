@@ -235,6 +235,32 @@ async fn reports_parse_misses_and_invalid_items() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn link_selector_limits_discovery() {
+    let site = MockSite::start().await;
+    site.html(
+        "/",
+        page(
+            "Home",
+            r#"<nav><a href="/nav">nav</a></nav>
+               <div class="content"><a href="/content">content</a></div>"#,
+        ),
+    )
+    .html("/nav", page("Nav", ""))
+    .html("/content", page("Content", ""));
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/")]);
+    config.crawl.max_depth = 1;
+    config.links.selector = "div.content a[href]".into();
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.stats.pages_fetched, 2);
+    assert_eq!(site.hits_for("/content"), 1);
+    assert_eq!(site.hits_for("/nav"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn applies_include_and_exclude_link_filters() {
     let site = MockSite::start().await;
     site.html(
