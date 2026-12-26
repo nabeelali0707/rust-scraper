@@ -136,6 +136,7 @@ the effective configuration as TOML.
 | `--allowed-domain DOMAIN` | — | Extra domain (and its subdomains) that links may lead to. Repeatable. |
 | `--sitemap URL` | — | Add every page URL in a `sitemap.xml` (or sitemap index) as a seed. Repeatable. |
 | `--link-selector CSS` | `a[href], area[href]` | CSS selector for link discovery. |
+| `--skip-extension EXT` | a built-in binary list | Never request URLs with this extension. Repeatable; replaces the built-in list. |
 | `--include REGEX` | — | Follow only links whose URL matches. Repeatable. |
 | `--exclude REGEX` | — | Never follow links whose URL matches. Repeatable. |
 | `--next-selector CSS` | — | Selector for the "next page" link (pagination, followed at the same depth). |
@@ -203,6 +204,7 @@ are not replaced unless you pass `--overwrite`. Stdout cannot be combined with
 | `--max-body-bytes BYTES` | `5242880` | Larger responses are aborted while streaming. |
 | `--accept-content-type MIME` | `text/html`, `application/xhtml+xml` | MIME types to parse. Repeatable; replaces the default list. |
 | `--proxy URL` | — | `http`, `https`, `socks5` or `socks5h` proxy. Without it, `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` are used. |
+| `--no-env-proxy` | off | Ignore `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` (`http.use_env_proxy = false`). |
 | `--allow-ip CIDR` | — | Allow an IP or CIDR that is otherwise blocked (e.g. `127.0.0.1/32`). Repeatable. |
 | `--allow-private-networks` | off | Allow loopback and private networks. Cloud metadata endpoints stay blocked. |
 
