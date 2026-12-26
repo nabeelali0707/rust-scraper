@@ -235,6 +235,57 @@ async fn reports_parse_misses_and_invalid_items() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn seeds_a_crawl_from_a_sitemap() {
+    let site = MockSite::start().await;
+    let xml = format!(
+        r#"<?xml version="1.0"?><urlset><url><loc>{}</loc></url><url><loc>{}</loc></url></urlset>"#,
+        site.url("/a"),
+        site.url("/b")
+    );
+    site.route("/sitemap.xml", Reply::text("application/xml", xml));
+    site.html("/a", page("A", ""));
+    site.html("/b", page("B", ""));
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), Vec::new());
+    config.crawl.sitemaps = vec![site.url("/sitemap.xml")];
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.status, CrawlStatus::Completed);
+    assert_eq!(report.stats.pages_fetched, 2);
+    assert_eq!(report.stats.pages_failed, 0);
+    let mut titles: Vec<String> = read_jsonl(&dir.path().join("items.jsonl"))
+        .iter()
+        .map(|record| record["title"].as_str().unwrap().to_owned())
+        .collect();
+    titles.sort();
+    assert_eq!(titles, ["A", "B"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn follows_a_sitemap_index() {
+    let site = MockSite::start().await;
+    let index = format!(
+        "<sitemapindex><sitemap><loc>{}</loc></sitemap></sitemapindex>",
+        site.url("/sub.xml")
+    );
+    let sub = format!("<urlset><url><loc>{}</loc></url></urlset>", site.url("/c"));
+    site.route("/sitemap.xml", Reply::text("application/xml", index));
+    site.route("/sub.xml", Reply::text("application/xml", sub));
+    site.html("/c", page("C", ""));
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), Vec::new());
+    config.crawl.sitemaps = vec![site.url("/sitemap.xml")];
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.stats.pages_fetched, 1);
+    assert_eq!(read_jsonl(&dir.path().join("items.jsonl"))[0]["title"], "C");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn sends_configured_request_headers() {
     let site = MockSite::start().await;
     site.html("/", page("Home", ""));

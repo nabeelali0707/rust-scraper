@@ -1,0 +1,156 @@
+//! `sitemap.xml` support: read `<loc>` entries from a sitemap or a sitemap
+//! index and turn them into crawl seeds.
+//!
+//! Sitemaps are fetched with the same client as pages, so SSRF protection,
+//! proxies, timeouts, retries and rate limits apply. A broken or missing
+//! sitemap is logged and skipped; it never aborts the crawl.
+
+use std::collections::{HashSet, VecDeque};
+use std::sync::LazyLock;
+
+use tokio_util::sync::CancellationToken;
+use url::Url;
+
+use crate::fetcher::{FetchOptions, FetchOutcome, Fetcher};
+
+/// Largest sitemap body kept; longer bodies are cut. The sitemap protocol
+/// limits one file to 50 MB uncompressed.
+pub const MAX_SITEMAP_BYTES: u64 = 50 * 1024 * 1024;
+
+/// Most sitemap files read for one crawl, so an index cannot run away.
+pub const MAX_SITEMAP_FETCHES: usize = 100;
+
+/// How deep sitemap indexes may nest.
+pub const MAX_SITEMAP_DEPTH: u8 = 3;
+
+static LOC: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(r"(?is)<loc[^>]*>(.*?)</loc>").expect("valid regex"));
+
+/// True when `xml` is a sitemap index (a list of other sitemaps).
+pub fn is_index(xml: &str) -> bool {
+    xml.contains("<sitemapindex")
+}
+
+/// The URLs listed in `xml`, in document order, with XML entities decoded.
+pub fn locations(xml: &str) -> Vec<String> {
+    LOC.captures_iter(xml)
+        .map(|capture| unescape(capture[1].trim()))
+        .filter(|url| !url.is_empty())
+        .collect()
+}
+
+/// Decodes the five predefined XML entities. Anything else is left as is.
+fn unescape(text: &str) -> String {
+    text.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+}
+
+/// Reads `roots` and every sitemap index below them, and returns the page URLs
+/// (at most `max_urls`). Failed sitemaps are logged and skipped.
+pub async fn collect(
+    fetcher: &Fetcher,
+    roots: &[Url],
+    cancel: &CancellationToken,
+    max_urls: usize,
+) -> Vec<String> {
+    let mut queue: VecDeque<(Url, u8)> = roots.iter().cloned().map(|url| (url, 0)).collect();
+    let mut seen = HashSet::new();
+    let mut urls = Vec::new();
+    let mut fetches = 0usize;
+
+    while let Some((url, depth)) = queue.pop_front() {
+        if cancel.is_cancelled() || fetches >= MAX_SITEMAP_FETCHES || urls.len() >= max_urls {
+            break;
+        }
+        if !seen.insert(url.to_string()) {
+            continue;
+        }
+        fetches += 1;
+        let options = FetchOptions {
+            max_body_bytes: MAX_SITEMAP_BYTES,
+            accept_content_types: Vec::new(),
+            truncate_oversized: true,
+        };
+        let xml = match fetcher.fetch(&url, &options, cancel).await.result {
+            Ok(FetchOutcome::Body(body)) => String::from_utf8_lossy(&body.bytes).into_owned(),
+            Ok(FetchOutcome::Redirect { location, .. }) => {
+                tracing::warn!(sitemap = %url, %location, "sitemap redirects; add the target URL with --sitemap");
+                continue;
+            }
+            Err(err) => {
+                tracing::warn!(sitemap = %url, %err, "cannot read sitemap");
+                continue;
+            }
+        };
+        let index = is_index(&xml);
+        let found = locations(&xml);
+        tracing::info!(
+            sitemap = %url,
+            kind = if index { "index" } else { "urlset" },
+            entries = found.len(),
+            "read sitemap"
+        );
+        for entry in found {
+            let Ok(child) = Url::parse(&entry) else {
+                tracing::debug!(entry, "skipping invalid sitemap URL");
+                continue;
+            };
+            if index {
+                if depth < MAX_SITEMAP_DEPTH {
+                    queue.push_back((child, depth + 1));
+                }
+            } else if urls.len() < max_urls {
+                urls.push(entry);
+            }
+        }
+    }
+
+    if fetches >= MAX_SITEMAP_FETCHES {
+        tracing::warn!(
+            limit = MAX_SITEMAP_FETCHES,
+            "sitemap limit reached; further sitemaps were skipped"
+        );
+    }
+    urls
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_locations_in_order() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+            <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+              <url><loc>https://example.com/a</loc></url>
+              <url>
+                <loc> https://example.com/b?x=1&amp;y=2 </loc>
+                <lastmod>2026-01-01</lastmod>
+              </url>
+            </urlset>"#;
+        assert!(!is_index(xml));
+        assert_eq!(
+            locations(xml),
+            [
+                "https://example.com/a".to_owned(),
+                "https://example.com/b?x=1&y=2".to_owned()
+            ]
+        );
+    }
+
+    #[test]
+    fn detects_a_sitemap_index() {
+        let xml = r#"<sitemapindex><sitemap><loc>https://example.com/s1.xml</loc></sitemap></sitemapindex>"#;
+        assert!(is_index(xml));
+        assert_eq!(locations(xml), ["https://example.com/s1.xml"]);
+    }
+
+    #[test]
+    fn decodes_entities_and_ignores_empty_locations() {
+        assert_eq!(locations("<loc>&lt;a&gt;</loc><loc> </loc>"), ["<a>"]);
+        assert_eq!(locations("no loc here"), Vec::<String>::new());
+    }
+}

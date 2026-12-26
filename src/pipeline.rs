@@ -417,8 +417,8 @@ impl Crawler {
             }
         }
         ensure!(
-            !seeds.is_empty(),
-            "no seed URLs: pass --urls or set `seeds` in the config file"
+            !seeds.is_empty() || !settings.config.crawl.sitemaps.is_empty(),
+            "no seed URLs: pass --urls, --sitemap or set `seeds` in the config file"
         );
         let parsed_seeds: Vec<(String, Result<Url, String>)> = seeds
             .iter()
@@ -437,13 +437,51 @@ impl Crawler {
             .collect();
 
         let outputs = OutputSink::open(&settings, checkpoint.as_ref().map(|c| &c.outputs))?;
-        let scope = Arc::new(CrawlScope::new(&settings, &seed_urls));
         let limiter = Arc::new(HostLimiter::new(
             settings.request_interval,
             settings.config.crawl.per_origin_concurrency,
         ));
+        let fetcher = Fetcher::new(&settings, limiter)?;
+
+        // sitemap.xml origins join the crawl scope, so their pages count as
+        // same-domain seeds even when no --urls seed points at that site.
+        let sitemap_roots: Vec<Url> = settings
+            .config
+            .crawl
+            .sitemaps
+            .iter()
+            .filter_map(|raw| Url::parse(raw.trim()).ok())
+            .collect();
+        let mut scope_seeds = seed_urls.clone();
+        scope_seeds.extend(sitemap_roots.iter().cloned());
+
+        let scope = Arc::new(CrawlScope::new(&settings, &scope_seeds));
+        let sitemap_seeds = if sitemap_roots.is_empty() {
+            Vec::new()
+        } else {
+            let urls = crate::sitemap::collect(
+                &fetcher,
+                &sitemap_roots,
+                &cancel,
+                settings.config.crawl.max_frontier,
+            )
+            .await;
+            let seeds: Vec<(String, Result<Url, String>)> = urls
+                .into_iter()
+                .filter(|raw| Url::parse(raw).is_ok_and(|url| scope.check_link(&url).is_ok()))
+                .map(|raw| {
+                    let parsed = Url::parse(&raw)
+                        .map(normalize_url)
+                        .map_err(|err| err.to_string());
+                    (raw, parsed)
+                })
+                .collect();
+            tracing::info!(seeds = seeds.len(), "added sitemap URLs as seeds");
+            seeds
+        };
+
         let context = Arc::new(WorkerContext {
-            fetcher: Fetcher::new(&settings, limiter)?,
+            fetcher,
             robots: RobotsCache::new(settings.robots_token.clone()),
             scope: Arc::clone(&scope),
             page_options: FetchOptions {
@@ -471,7 +509,7 @@ impl Crawler {
 
         let mut coordinator =
             Coordinator::new(Arc::clone(&settings), scope, outputs, checkpoint, seeds);
-        for (raw, parsed) in parsed_seeds {
+        for (raw, parsed) in parsed_seeds.into_iter().chain(sitemap_seeds) {
             coordinator.add_seed(&raw, parsed)?;
         }
 

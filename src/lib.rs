@@ -5,6 +5,7 @@
 //! | [`config`] | CLI flags, TOML/JSON config schema, validation, selector/regex compilation |
 //! | [`ssrf`] | network destination policy, guarded DNS resolver |
 //! | [`robots`] | robots.txt fetching, caching and matching (RFC 9309) |
+//! | [`sitemap`] | sitemap.xml parsing and sitemap indexes |
 //! | [`rate_limit`] | per-origin request spacing, back-off and in-flight caps |
 //! | [`fetcher`] | shared HTTP client, retries with backoff + jitter, response limits |
 //! | [`parser`] | CSS extraction, text normalization, link discovery, validation |
@@ -41,6 +42,7 @@ pub mod parser;
 pub mod pipeline;
 pub mod rate_limit;
 pub mod robots;
+pub mod sitemap;
 pub mod ssrf;
 
 pub use config::{Cli, Config, FieldConfig, Settings};

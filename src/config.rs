@@ -95,6 +95,10 @@ pub struct Cli {
     #[arg(long = "allowed-domain", value_name = "DOMAIN")]
     pub allowed_domains: Vec<String>,
 
+    /// sitemap.xml URL whose page URLs are added as seeds. Repeatable.
+    #[arg(long = "sitemap", value_name = "URL")]
+    pub sitemaps: Vec<String>,
+
     /// Skip origins whose robots.txt asks for a longer Crawl-delay, in seconds [default: 60].
     #[arg(long, value_name = "SECS")]
     pub max_crawl_delay_secs: Option<f64>,
@@ -371,6 +375,7 @@ impl Cli {
             .crawl
             .allowed_domains
             .extend(self.allowed_domains.iter().cloned());
+        config.crawl.sitemaps.extend(self.sitemaps.iter().cloned());
         if let Some(selector) = &self.link_selector {
             config.links.selector.clone_from(selector);
         }
@@ -551,6 +556,8 @@ pub struct CrawlConfig {
     pub same_domain: bool,
     /// Extra domains (and their subdomains) links may lead to.
     pub allowed_domains: Vec<String>,
+    /// sitemap.xml URLs whose page URLs are added as seeds.
+    pub sitemaps: Vec<String>,
     pub respect_robots: bool,
     /// Origins whose robots.txt asks for a longer Crawl-delay are skipped.
     pub max_crawl_delay_secs: f64,
@@ -569,6 +576,7 @@ impl Default for CrawlConfig {
             requests_per_sec: None,
             same_domain: true,
             allowed_domains: Vec::new(),
+            sitemaps: Vec::new(),
             respect_robots: true,
             max_crawl_delay_secs: 60.0,
             max_frontier: 100_000,
@@ -1007,6 +1015,14 @@ fn validate_crawl(crawl: &CrawlConfig) -> Result<()> {
         crawl.max_frontier >= 1,
         "crawl.max_frontier must be at least 1"
     );
+    for sitemap in &crawl.sitemaps {
+        let url = Url::parse(sitemap.trim())
+            .map_err(|err| anyhow!("invalid sitemap URL `{sitemap}`: {err}"))?;
+        ensure!(
+            matches!(url.scheme(), "http" | "https"),
+            "sitemap URL `{sitemap}` must use http or https"
+        );
+    }
     Ok(())
 }
 
@@ -1932,6 +1948,26 @@ mod tests {
         assert!(config.http.cookies);
         cli.apply(&mut config).unwrap();
         assert!(!config.http.cookies);
+    }
+
+    #[test]
+    fn cli_adds_sitemaps() {
+        let cli = Cli::parse_from(["rust-scraper", "--sitemap", "https://a.example/sitemap.xml"]);
+        let mut config = minimal();
+        cli.apply(&mut config).unwrap();
+        assert_eq!(
+            config.crawl.sitemaps,
+            ["https://a.example/sitemap.xml".to_owned()]
+        );
+        Settings::from_config(config).unwrap();
+
+        let mut config = minimal();
+        config.crawl.sitemaps = vec!["not a url".into()];
+        assert!(error_of(config).contains("invalid sitemap URL"));
+
+        let mut config = minimal();
+        config.crawl.sitemaps = vec!["ftp://a.example/sitemap.xml".into()];
+        assert!(error_of(config).contains("must use http or https"));
     }
 
     #[test]
