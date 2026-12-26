@@ -111,6 +111,7 @@ the effective configuration as TOML.
 | `--urls-file PATH` | — | Read seed URLs from a text file: one URL per line, `#` starts a comment. |
 | `-c, --config PATH` | — | Scraper config file (`.toml` or `.json`). |
 | `--print-config` | off | Print the effective config as TOML and exit. |
+| `--fail-on-failures` | off | Exit with code `3` when at least one page failed. |
 | `--overwrite` | off | Replace existing output files instead of refusing to start. |
 | `-v, --verbose` | off | More logs: `-v` debug, `-vv` trace. |
 | `-q, --quiet` | off | Only log warnings and errors. |
@@ -412,10 +413,13 @@ The crawl always prints a summary to stderr, even with `-q`:
 | `0` | The crawl finished, or the page budget was reached. Check the summary and failures log. |
 | `1` | Fatal error: bad configuration, unwritable output, corrupt checkpoint, ... |
 | `2` | Invalid command line (from `clap`). |
+| `3` | The crawl finished, but pages failed and `--fail-on-failures` is set. |
 | `130` | Interrupted by Ctrl+C / SIGTERM; state was saved if a checkpoint is configured. |
 
-A failed URL is not a fatal error: it is logged and the crawl continues. Use the
-summary and the failures log, not the exit code, to judge data quality.
+A failed URL is not a fatal error: it is logged and the crawl continues. Add
+`--fail-on-failures` to make the exit code check for failed pages, for example
+in a cron job or a CI step. Use the summary and the failures log to judge data
+quality.
 
 ## robots.txt and politeness
 
