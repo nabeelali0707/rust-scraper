@@ -10,7 +10,10 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result};
-use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderValue, LOCATION, RETRY_AFTER};
+use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderName, HeaderValue, LOCATION, RETRY_AFTER};
+
+/// Robots directives sent as a response header (RFC 9309).
+const X_ROBOTS_TAG: HeaderName = HeaderName::from_static("x-robots-tag");
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -105,6 +108,8 @@ pub struct FetchOptions {
 pub struct FetchedBody {
     pub status: u16,
     pub content_type: Option<String>,
+    /// All `X-Robots-Tag` values, joined with `, `.
+    pub x_robots_tag: Option<String>,
     pub bytes: Vec<u8>,
     pub truncated: bool,
 }
@@ -267,10 +272,10 @@ impl Fetcher {
         if let Err(blocked) = self.policy.check_url(url) {
             return report(Err(blocked.into()), 0);
         }
-        if self.proxied {
-            if let Err(blocked) = self.policy.precheck_resolved(url).await {
-                return report(Err(blocked.into()), 0);
-            }
+        if self.proxied
+            && let Err(blocked) = self.policy.precheck_resolved(url).await
+        {
+            return report(Err(blocked.into()), 0);
         }
 
         let origin = origin_key(url);
@@ -348,10 +353,10 @@ impl Fetcher {
 
         // Defense in depth: the resolver validated the address before connecting;
         // re-check the peer that actually answered (skipped behind a proxy).
-        if !self.proxied {
-            if let Some(peer) = response.remote_addr() {
-                self.policy.check_ip(peer.ip())?;
-            }
+        if !self.proxied
+            && let Some(peer) = response.remote_addr()
+        {
+            self.policy.check_ip(peer.ip())?;
         }
 
         let status = response.status();
@@ -401,6 +406,15 @@ impl Fetcher {
             }
         }
 
+        let x_robots_tag = {
+            let values: Vec<&str> = response
+                .headers()
+                .get_all(X_ROBOTS_TAG)
+                .iter()
+                .filter_map(|value| value.to_str().ok())
+                .collect();
+            (!values.is_empty()).then(|| values.join(", "))
+        };
         let (bytes, truncated) = read_body(response, options).await?;
         if content_type.is_none()
             && !options.accept_content_types.is_empty()
@@ -413,6 +427,7 @@ impl Fetcher {
         Ok(FetchOutcome::Body(FetchedBody {
             status: status.as_u16(),
             content_type,
+            x_robots_tag,
             bytes,
             truncated,
         }))
@@ -426,10 +441,11 @@ async fn read_body(
 ) -> Result<(Vec<u8>, bool), FetchError> {
     let limit = options.max_body_bytes;
     let limit_usize = usize::try_from(limit).unwrap_or(usize::MAX);
-    if let Some(declared) = response.content_length() {
-        if declared > limit && !options.truncate_oversized {
-            return Err(FetchError::BodyTooLarge { limit });
-        }
+    if let Some(declared) = response.content_length()
+        && declared > limit
+        && !options.truncate_oversized
+    {
+        return Err(FetchError::BodyTooLarge { limit });
     }
     let initial = response
         .content_length()

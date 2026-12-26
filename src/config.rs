@@ -1358,10 +1358,10 @@ fn resolve_proxies(http: &HttpConfig) -> Result<Vec<ProxySpec>> {
         proxies.push(parse_proxy(&value, ProxyScope::Https, name)?);
     }
     // Ignore HTTP_PROXY in CGI contexts, where clients can set it via a header ("httpoxy").
-    if std::env::var_os("REQUEST_METHOD").is_none() {
-        if let Some((name, value)) = lookup(["HTTP_PROXY", "http_proxy"]) {
-            proxies.push(parse_proxy(&value, ProxyScope::Http, name)?);
-        }
+    if std::env::var_os("REQUEST_METHOD").is_none()
+        && let Some((name, value)) = lookup(["HTTP_PROXY", "http_proxy"])
+    {
+        proxies.push(parse_proxy(&value, ProxyScope::Http, name)?);
     }
     if let Some((name, value)) = lookup(["ALL_PROXY", "all_proxy"]) {
         proxies.push(parse_proxy(&value, ProxyScope::All, name)?);

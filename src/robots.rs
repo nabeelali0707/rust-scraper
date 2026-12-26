@@ -93,12 +93,12 @@ impl RobotsTxt {
                 }
                 "crawl-delay" => {
                     in_agent_lines = false;
-                    if let Some(group) = groups.last_mut() {
-                        if let Ok(secs) = value.parse::<f64>() {
-                            if secs.is_finite() && secs >= 0.0 {
-                                group.crawl_delay = Some(secs);
-                            }
-                        }
+                    if let Some(group) = groups.last_mut()
+                        && let Ok(secs) = value.parse::<f64>()
+                        && secs.is_finite()
+                        && secs >= 0.0
+                    {
+                        group.crawl_delay = Some(secs);
                     }
                 }
                 // Sitemaps are global and do not affect grouping.

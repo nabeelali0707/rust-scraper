@@ -382,15 +382,13 @@ fn open_output(
             })
         }
         None => {
-            if !overwrite {
-                if let Ok(meta) = fs::metadata(path) {
-                    ensure!(
-                        meta.len() == 0,
-                        "the {what} {} already exists; pass --overwrite to replace it, \
-                         or --resume-state to continue an earlier crawl",
-                        path.display()
-                    );
-                }
+            if !overwrite && let Ok(meta) = fs::metadata(path) {
+                ensure!(
+                    meta.len() == 0,
+                    "the {what} {} already exists; pass --overwrite to replace it, \
+                     or --resume-state to continue an earlier crawl",
+                    path.display()
+                );
             }
             let file = OpenOptions::new()
                 .write(true)
@@ -578,13 +576,13 @@ impl CrawlReport {
                 self.failures_path.display()
             ));
         }
-        if let Some(checkpoint) = &self.checkpoint_path {
-            if self.pending > 0 {
-                lines.push(format!(
-                    "  resume with        --resume-state {} (same outputs)",
-                    checkpoint.display()
-                ));
-            }
+        if let Some(checkpoint) = &self.checkpoint_path
+            && self.pending > 0
+        {
+            lines.push(format!(
+                "  resume with        --resume-state {} (same outputs)",
+                checkpoint.display()
+            ));
         }
         lines.join("\n")
     }

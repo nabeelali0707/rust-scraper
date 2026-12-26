@@ -259,10 +259,10 @@ impl NetPolicy {
         if !url.username().is_empty() || url.password().is_some() {
             return Err(Blocked::Credentials);
         }
-        if let Some(port) = url.port() {
-            if BLOCKED_PORTS.contains(&port) {
-                return Err(Blocked::Port(port));
-            }
+        if let Some(port) = url.port()
+            && BLOCKED_PORTS.contains(&port)
+        {
+            return Err(Blocked::Port(port));
         }
         match url.host() {
             None => Err(Blocked::MissingHost),
