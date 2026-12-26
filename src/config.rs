@@ -270,6 +270,10 @@ pub struct Cli {
     #[arg(long)]
     pub fail_on_failures: bool,
 
+    /// Save the HTML of every fetched page in this directory.
+    #[arg(long, value_name = "DIR")]
+    pub save_html: Option<PathBuf>,
+
     /// More detailed logs (-v debug, -vv trace).
     #[arg(short, long, action = ArgAction::Count, conflicts_with = "quiet")]
     pub verbose: u8,
@@ -322,6 +326,7 @@ impl Cli {
         set_path(&mut config.output.failures, &self.failures);
         set_path(&mut config.output.stats_json, &self.stats_json);
         set_path(&mut config.output.checkpoint, &self.resume_state);
+        set_path(&mut config.output.save_html, &self.save_html);
         set(
             &mut config.output.checkpoint_interval_secs,
             self.checkpoint_interval_secs,
@@ -704,6 +709,8 @@ pub struct OutputConfig {
     pub csv_list_separator: String,
     /// Prefix cells that spreadsheet apps would evaluate as formulas with `'`.
     pub csv_escape_formulas: bool,
+    /// Directory that receives the HTML of every fetched page (`--save-html`).
+    pub save_html: Option<PathBuf>,
 }
 
 impl Default for OutputConfig {
@@ -718,6 +725,7 @@ impl Default for OutputConfig {
             overwrite: false,
             csv_list_separator: " | ".to_owned(),
             csv_escape_formulas: true,
+            save_html: None,
         }
     }
 }
@@ -1026,6 +1034,17 @@ fn validate_outputs(output: &OutputConfig) -> Result<PathBuf> {
         output.checkpoint_interval_secs >= 1,
         "output.checkpoint_interval_secs must be at least 1"
     );
+    if let Some(dir) = &output.save_html {
+        ensure!(
+            !dir.as_os_str().is_empty(),
+            "the --save-html directory must not be empty"
+        );
+        ensure!(
+            !dir.is_file(),
+            "--save-html {} is a file, not a directory",
+            dir.display()
+        );
+    }
 
     let failures = match &output.failures {
         Some(path) => path.clone(),

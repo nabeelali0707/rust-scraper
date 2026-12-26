@@ -385,6 +385,11 @@ impl Crawler {
     pub async fn run(&self, cancel: CancellationToken) -> Result<CrawlReport> {
         let started = Instant::now();
         let settings = Arc::clone(&self.settings);
+        if let Some(dir) = &settings.config.output.save_html {
+            std::fs::create_dir_all(dir).with_context(|| {
+                format!("cannot create the --save-html directory {}", dir.display())
+            })?;
+        }
         let checkpoint_path = settings.config.output.checkpoint.clone();
 
         let checkpoint = match &checkpoint_path {
@@ -1123,6 +1128,30 @@ async fn process(
     }
 }
 
+/// Writes the decoded HTML of one page to `dir`. A failure is logged, not
+/// fatal: the crawl keeps going and still extracts the records.
+fn save_html(dir: &std::path::Path, url: &Url, html: &str) {
+    // A stable name per URL: 64-bit FNV-1a hash plus a readable path slug.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in url.as_str().bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x100_0000_01b3);
+    }
+    let slug: String = url
+        .path_segments()
+        .and_then(|mut segments| segments.next_back())
+        .unwrap_or("index")
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .take(40)
+        .collect();
+    let name = format!("{hash:016x}-{}.html", slug.trim_matches('-'));
+    let path = dir.join(name);
+    if let Err(err) = std::fs::write(&path, html) {
+        tracing::warn!(path = %path.display(), %err, "cannot save page HTML");
+    }
+}
+
 /// Decodes, parses and scope-filters one page. Runs on a blocking thread.
 fn analyze(
     context: &WorkerContext,
@@ -1146,6 +1175,9 @@ fn analyze(
             && settings.config.crawl.respect_robots,
         robots_token: &settings.robots_token,
     };
+    if let Some(dir) = &settings.config.output.save_html {
+        save_html(dir, url, &html);
+    }
     let mut parsed = parser::parse_page(&html, url, &request);
     parsed
         .links

@@ -294,6 +294,54 @@ async fn writes_stats_json_at_the_end_of_the_crawl() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn saves_page_html_when_asked() {
+    let site = MockSite::start().await;
+    site.html("/", page("One", r#"<a href="/two">two</a>"#));
+    site.html("/two", page("Two", ""));
+    let dir = tempfile::tempdir().unwrap();
+    let jsonl = dir.path().join("items.jsonl");
+    let pages = dir.path().join("pages");
+
+    let mut command = scraper();
+    command
+        .arg("--urls")
+        .arg(site.url("/"))
+        .args([
+            "--max-depth",
+            "1",
+            "--allow-ip",
+            "127.0.0.1/32",
+            "--delay-ms",
+            "0",
+            "--field",
+            "title=h1",
+        ])
+        .arg("--output-jsonl")
+        .arg(&jsonl)
+        .arg("--save-html")
+        .arg(&pages);
+    let output = run(command).await;
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let mut names: Vec<String> = std::fs::read_dir(&pages)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 2, "one file per fetched page: {names:?}");
+    assert!(names.iter().all(|name| name.ends_with(".html")));
+    let mut html = String::new();
+    for name in &names {
+        html.push_str(&std::fs::read_to_string(pages.join(name)).unwrap());
+    }
+    assert!(html.contains("One") && html.contains("Two"), "{html}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn fail_on_failures_sets_exit_code_3() {
     let site = MockSite::start().await;
     site.html("/", page("Home", ""));
