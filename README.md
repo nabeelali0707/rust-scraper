@@ -474,6 +474,19 @@ rust-scraper --urls https://blog.example/ --max-depth 3 \
   --output-jsonl out/posts.jsonl --resume-state out/posts-state.json
 ```
 
+Start from the site's sitemap instead of the home page, and keep only pages
+under `/products/`:
+
+```sh
+rust-scraper --sitemap https://shop.example/sitemap.xml --max-depth 0 \
+  --include '/products/' --item 'div.product' \
+  --field name=h2 --field price='.price@data-cents' \
+  --output-jsonl out/products.jsonl
+```
+
+Sitemap URLs outside the crawl scope are dropped. A broken sitemap is logged and
+skipped; the crawl still runs with any seeds you gave.
+
 Use the crawler as a library:
 
 ```rust
