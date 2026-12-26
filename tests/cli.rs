@@ -239,8 +239,13 @@ async fn reads_seed_urls_from_a_file() {
     );
     let records = read_jsonl(&jsonl);
     assert_eq!(records.len(), 2);
-    assert_eq!(records[0]["title"], "One");
-    assert_eq!(records[1]["title"], "Two");
+    // Seeds are fetched concurrently, so the record order is not fixed.
+    let mut titles: Vec<&str> = records
+        .iter()
+        .map(|record| record["title"].as_str().unwrap())
+        .collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["One", "Two"]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
