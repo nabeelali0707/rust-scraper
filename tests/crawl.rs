@@ -378,6 +378,35 @@ async fn link_selector_limits_discovery() {
     assert_eq!(site.hits_for("/nav"), 0);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn csv_escapes_spreadsheet_formulas() {
+    let site = MockSite::start().await;
+    site.html("/", page("=1+1", ""));
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/")]);
+    config.output.csv = Some(dir.path().join("items.csv"));
+
+    crawl(config).await;
+    let csv = std::fs::read_to_string(dir.path().join("items.csv")).unwrap();
+    assert!(
+        csv.contains("'=1+1"),
+        "the value is prefixed with an apostrophe: {csv}"
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), vec![site.url("/")]);
+    config.output.csv = Some(dir.path().join("items.csv"));
+    config.output.csv_escape_formulas = false;
+
+    crawl(config).await;
+    let csv = std::fs::read_to_string(dir.path().join("items.csv")).unwrap();
+    assert!(
+        csv.contains(",=1+1") && !csv.contains("'=1+1"),
+        "escaping is off: {csv}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn applies_include_and_exclude_link_filters() {
     let site = MockSite::start().await;
