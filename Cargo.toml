@@ -40,7 +40,7 @@ tokio = { version = "1.54.2", features = ["test-util"] }
 
 # Delivers CTRL_BREAK to the child process in the signal-handling CLI test.
 [target.'cfg(windows)'.dev-dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_System_Console"] }
+windows-sys = { version = "0.101.0", features = ["Win32_System_Console"] }
 
 [profile.release]
 lto = "thin"
