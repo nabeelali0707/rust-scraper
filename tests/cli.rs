@@ -293,6 +293,47 @@ async fn writes_stats_json_at_the_end_of_the_crawl() {
     assert_eq!(read_jsonl(&jsonl).len(), 2);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn fail_on_failures_sets_exit_code_3() {
+    let site = MockSite::start().await;
+    site.html("/", page("Home", ""));
+    let dir = tempfile::tempdir().unwrap();
+    let jsonl = dir.path().join("items.jsonl");
+
+    let mut command = scraper();
+    command
+        .arg("--urls")
+        .arg(site.url("/"))
+        .arg(site.url("/missing"))
+        .args([
+            "--allow-ip",
+            "127.0.0.1/32",
+            "--delay-ms",
+            "0",
+            "--field",
+            "title=h1",
+            "--fail-on-failures",
+        ])
+        .arg("--output-jsonl")
+        .arg(&jsonl);
+    let output = run(command).await;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(3), "stderr: {stderr}");
+    assert!(stderr.contains("--fail-on-failures"), "{stderr}");
+
+    // Without the flag, a failed page is reported but the exit code stays 0.
+    let mut command = scraper();
+    command
+        .arg("--urls")
+        .arg(site.url("/missing"))
+        .args(["--allow-ip", "127.0.0.1/32", "--delay-ms", "0"])
+        .arg("--output-jsonl")
+        .arg(&jsonl)
+        .arg("--overwrite");
+    let output = run(command).await;
+    assert_eq!(output.status.code(), Some(0));
+}
+
 /// Sends the platform's interrupt to the child. Returns false if that is not
 /// possible in this environment.
 #[cfg(unix)]

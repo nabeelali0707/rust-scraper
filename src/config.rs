@@ -266,6 +266,10 @@ pub struct Cli {
     #[arg(long)]
     pub print_config: bool,
 
+    /// Exit with code 3 when at least one page failed (for cron jobs and CI).
+    #[arg(long)]
+    pub fail_on_failures: bool,
+
     /// More detailed logs (-v debug, -vv trace).
     #[arg(short, long, action = ArgAction::Count, conflicts_with = "quiet")]
     pub verbose: u8,

@@ -2,7 +2,8 @@
 //!
 //! Exit codes: `0` the crawl finished (see the summary and failures log),
 //! `1` fatal error (bad configuration, unwritable output, ...), `2` invalid
-//! command line, `130` interrupted by Ctrl+C / SIGTERM (state saved).
+//! command line, `3` the crawl finished but pages failed (`--fail-on-failures`),
+//! `130` interrupted by Ctrl+C / SIGTERM (state saved).
 
 use std::io::IsTerminal;
 use std::process::ExitCode;
@@ -58,6 +59,15 @@ async fn run(cli: Cli) -> Result<ExitCode> {
     }
     Ok(match report.status {
         CrawlStatus::Interrupted => ExitCode::from(130),
+        CrawlStatus::Completed | CrawlStatus::PageBudgetReached
+            if cli.fail_on_failures && report.stats.pages_failed > 0 =>
+        {
+            eprintln!(
+                "error: {} failed (--fail-on-failures); see the failures log",
+                report.stats.pages_failed
+            );
+            ExitCode::from(3)
+        }
         CrawlStatus::Completed | CrawlStatus::PageBudgetReached => ExitCode::SUCCESS,
     })
 }
