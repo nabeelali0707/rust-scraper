@@ -26,8 +26,11 @@ All notable changes to this project are documented here. The format follows
   `--accept-content-type`.
 - Concurrent, per-origin rate-limited crawler with a deterministic,
   discovery-ordered frontier.
-- `robots.txt` support (RFC 9309), including `Crawl-delay` and
-  `<meta name="robots" content="nofollow">`.
+- `robots.txt` support (RFC 9309), including `Crawl-delay`,
+  `<meta name="robots" content="nofollow">` and `X-Robots-Tag: nofollow`.
+- `--skip-extension EXT` replaces the built-in list of file extensions the
+  crawler never requests, and `--no-env-proxy` ignores proxy environment
+  variables.
 - SSRF protection: private, loopback, link-local, CGNAT and cloud metadata
   destinations are blocked before connecting, on every redirect hop too.
 - Retries with exponential backoff and jitter, plus `Retry-After` handling.
