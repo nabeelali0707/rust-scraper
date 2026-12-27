@@ -473,6 +473,61 @@ async fn fail_on_failures_sets_exit_code_3() {
     assert_eq!(output.status.code(), Some(0));
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn fail_on_empty_sets_exit_code_4() {
+    let site = MockSite::start().await;
+    // No <h2>, so the field is missing and no record is written.
+    site.html("/", page("Plain", ""));
+    let dir = tempfile::tempdir().unwrap();
+    let jsonl = dir.path().join("items.jsonl");
+
+    let mut command = scraper();
+    command
+        .arg("--urls")
+        .arg(site.url("/"))
+        .args([
+            "--allow-ip",
+            "127.0.0.1/32",
+            "--delay-ms",
+            "0",
+            "--field",
+            "title=h2",
+            "--fail-on-empty",
+        ])
+        .arg("--output-jsonl")
+        .arg(&jsonl);
+    let output = run(command).await;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(4), "stderr: {stderr}");
+    assert!(stderr.contains("--fail-on-empty"), "{stderr}");
+
+    // With a matching element the flag does not change the exit code.
+    site.html("/full", "<html><body><h2>Full</h2></body></html>");
+    let mut command = scraper();
+    command
+        .arg("--urls")
+        .arg(site.url("/full"))
+        .args([
+            "--allow-ip",
+            "127.0.0.1/32",
+            "--delay-ms",
+            "0",
+            "--field",
+            "title=h2",
+            "--fail-on-empty",
+        ])
+        .arg("--output-jsonl")
+        .arg(&jsonl)
+        .arg("--overwrite");
+    let output = run(command).await;
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 /// Sends the platform's interrupt to the child. Returns false if that is not
 /// possible in this environment.
 #[cfg(unix)]

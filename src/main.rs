@@ -3,6 +3,7 @@
 //! Exit codes: `0` the crawl finished (see the summary and failures log),
 //! `1` fatal error (bad configuration, unwritable output, ...), `2` invalid
 //! command line, `3` the crawl finished but pages failed (`--fail-on-failures`),
+//! `4` the crawl finished but no records were extracted (`--fail-on-empty`),
 //! `130` interrupted by Ctrl+C / SIGTERM (state saved).
 
 use std::io::IsTerminal;
@@ -67,6 +68,12 @@ async fn run(cli: Cli) -> Result<ExitCode> {
                 report.stats.pages_failed
             );
             ExitCode::from(3)
+        }
+        CrawlStatus::Completed | CrawlStatus::PageBudgetReached
+            if cli.fail_on_empty && report.stats.records_extracted == 0 =>
+        {
+            eprintln!("error: no records extracted (--fail-on-empty)");
+            ExitCode::from(4)
         }
         CrawlStatus::Completed | CrawlStatus::PageBudgetReached => ExitCode::SUCCESS,
     })

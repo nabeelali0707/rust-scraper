@@ -116,6 +116,7 @@ the effective configuration as TOML.
 | `-c, --config PATH` | — | Scraper config file (`.toml` or `.json`). |
 | `--print-config` | off | Print the effective config as TOML and exit. |
 | `--fail-on-failures` | off | Exit with code `3` when at least one page failed. |
+| `--fail-on-empty` | off | Exit with code `4` when no records were extracted. |
 | `--overwrite` | off | Replace existing output files instead of refusing to start. |
 | `-v, --verbose` | off | More logs: `-v` debug, `-vv` trace. |
 | `-q, --quiet` | off | Only log warnings and errors. |
@@ -426,6 +427,7 @@ The crawl always prints a summary to stderr, even with `-q`:
 | `1` | Fatal error: bad configuration, unwritable output, corrupt checkpoint, ... |
 | `2` | Invalid command line (from `clap`). |
 | `3` | The crawl finished, but pages failed and `--fail-on-failures` is set. |
+| `4` | The crawl finished, but no records were extracted and `--fail-on-empty` is set. |
 | `130` | Interrupted by Ctrl+C / SIGTERM; state was saved if a checkpoint is configured. |
 
 A failed URL is not a fatal error: it is logged and the crawl continues. Add

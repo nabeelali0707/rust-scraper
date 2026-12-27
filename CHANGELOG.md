@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows
   caps the number of page URLs taken from sitemaps (default 10000).
 - `--save-html DIR` keeps the HTML of every fetched page, named by URL hash.
 - `--fail-on-failures` exits with code `3` when any page failed, for CI use.
+  `--fail-on-empty` exits with code `4` when no records were extracted.
 - Extra request headers with `--header "NAME: VALUE"` or the `http.headers`
   config table. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`
   and `User-Agent` are rejected there.

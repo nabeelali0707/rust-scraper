@@ -287,6 +287,10 @@ pub struct Cli {
     #[arg(long)]
     pub fail_on_failures: bool,
 
+    /// Exit with code 4 when no records were extracted (for cron jobs and CI).
+    #[arg(long)]
+    pub fail_on_empty: bool,
+
     /// Save the HTML of every fetched page in this directory.
     #[arg(long, value_name = "DIR")]
     pub save_html: Option<PathBuf>,
