@@ -99,6 +99,10 @@ pub struct Cli {
     #[arg(long = "sitemap", value_name = "URL")]
     pub sitemaps: Vec<String>,
 
+    /// Most page URLs taken from sitemaps in one run [default: 10000].
+    #[arg(long, value_name = "N")]
+    pub sitemap_max_urls: Option<usize>,
+
     /// Skip origins whose robots.txt asks for a longer Crawl-delay, in seconds [default: 60].
     #[arg(long, value_name = "SECS")]
     pub max_crawl_delay_secs: Option<f64>,
@@ -385,6 +389,7 @@ impl Cli {
             .allowed_domains
             .extend(self.allowed_domains.iter().cloned());
         config.crawl.sitemaps.extend(self.sitemaps.iter().cloned());
+        set(&mut config.crawl.sitemap_max_urls, self.sitemap_max_urls);
         if let Some(selector) = &self.link_selector {
             config.links.selector.clone_from(selector);
         }
@@ -578,6 +583,8 @@ pub struct CrawlConfig {
     pub allowed_domains: Vec<String>,
     /// sitemap.xml URLs whose page URLs are added as seeds.
     pub sitemaps: Vec<String>,
+    /// Most page URLs taken from sitemaps in one run; extra URLs are dropped.
+    pub sitemap_max_urls: usize,
     pub respect_robots: bool,
     /// Origins whose robots.txt asks for a longer Crawl-delay are skipped.
     pub max_crawl_delay_secs: f64,
@@ -597,6 +604,7 @@ impl Default for CrawlConfig {
             same_domain: true,
             allowed_domains: Vec::new(),
             sitemaps: Vec::new(),
+            sitemap_max_urls: 10_000,
             respect_robots: true,
             max_crawl_delay_secs: 60.0,
             max_frontier: 100_000,
@@ -1034,6 +1042,10 @@ fn validate_crawl(crawl: &CrawlConfig) -> Result<()> {
     ensure!(
         crawl.max_frontier >= 1,
         "crawl.max_frontier must be at least 1"
+    );
+    ensure!(
+        crawl.sitemap_max_urls >= 1,
+        "crawl.sitemap_max_urls must be at least 1"
     );
     for sitemap in &crawl.sitemaps {
         let url = Url::parse(sitemap.trim())
@@ -2024,6 +2036,26 @@ mod tests {
         let mut config = minimal();
         config.crawl.sitemaps = vec!["ftp://a.example/sitemap.xml".into()];
         assert!(error_of(config).contains("must use http or https"));
+    }
+
+    #[test]
+    fn cli_caps_sitemap_urls() {
+        let cli = Cli::parse_from([
+            "rust-scraper",
+            "--urls",
+            "https://a.example/",
+            "--sitemap-max-urls",
+            "50",
+        ]);
+        let mut config = minimal();
+        assert_eq!(config.crawl.sitemap_max_urls, 10_000);
+        cli.apply(&mut config).unwrap();
+        assert_eq!(config.crawl.sitemap_max_urls, 50);
+        Settings::from_config(config).unwrap();
+
+        let mut config = minimal();
+        config.crawl.sitemap_max_urls = 0;
+        assert!(error_of(config).contains("sitemap_max_urls must be at least 1"));
     }
 
     #[test]

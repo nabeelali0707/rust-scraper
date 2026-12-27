@@ -554,6 +554,34 @@ async fn sitemap_urls_outside_the_crawl_scope_are_dropped() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sitemap_url_cap_keeps_the_first_entries() {
+    let site = MockSite::start().await;
+    let xml = format!(
+        "<urlset><url><loc>{}</loc></url><url><loc>{}</loc></url><url><loc>{}</loc></url></urlset>",
+        site.url("/a"),
+        site.url("/b"),
+        site.url("/c")
+    );
+    site.route("/sitemap.xml", Reply::text("application/xml", xml));
+    for path in ["/a", "/b", "/c"] {
+        site.html(path, page("P", ""));
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), Vec::new());
+    config.crawl.sitemaps = vec![site.url("/sitemap.xml")];
+    config.crawl.sitemap_max_urls = 2;
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.stats.pages_fetched, 2);
+    assert_eq!(report.stats.sitemap_urls, 2);
+    assert_eq!(site.hits_for("/a"), 1);
+    assert_eq!(site.hits_for("/b"), 1);
+    assert_eq!(site.hits_for("/c"), 0, "entries past the cap are dropped");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn follows_a_sitemap_index() {
     let site = MockSite::start().await;
     let index = format!(

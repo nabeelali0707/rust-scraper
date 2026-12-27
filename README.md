@@ -135,6 +135,7 @@ the effective configuration as TOML.
 | `--same-domain BOOL` | `true` | Only follow links on the seeds' domains. Pass `--same-domain=false` to allow any domain. |
 | `--allowed-domain DOMAIN` | — | Extra domain (and its subdomains) that links may lead to. Repeatable. |
 | `--sitemap URL` | — | Add every page URL in a `sitemap.xml` (or sitemap index) as a seed. Repeatable. |
+| `--sitemap-max-urls N` | `10000` | Most page URLs taken from sitemaps in one run. Extra URLs are dropped. |
 | `--link-selector CSS` | `a[href], area[href]` | CSS selector for link discovery. |
 | `--skip-extension EXT` | a built-in binary list | Never request URLs with this extension. Repeatable; replaces the built-in list. |
 | `--include REGEX` | — | Follow only links whose URL matches. Repeatable. |
@@ -591,9 +592,9 @@ found in HTML.
 - No JavaScript rendering. Only the HTML the server returns is parsed. For
   client-rendered sites, use a headless browser and feed the rendered HTML to a
   parser instead.
-- Sitemaps are read once at start-up, up to 100 files and `max_frontier` URLs.
-  Later changes to a sitemap need a new run. A sitemap redirect is logged and
-  skipped: give the final URL to `--sitemap`.
+- Sitemaps are read once at start-up, up to 100 files and `--sitemap-max-urls`
+  URLs (default 10000). Later changes to a sitemap need a new run. A sitemap
+  redirect is logged and skipped: give the final URL to `--sitemap`.
 - One record layout per run. All pages share the same field list; use
   `extract.pages` to choose which pages produce records.
 - Resume state is tied to the tool's checkpoint format and to one extraction

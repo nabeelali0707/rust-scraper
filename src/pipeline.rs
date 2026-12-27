@@ -471,7 +471,7 @@ impl Crawler {
                 &fetcher,
                 &sitemap_roots,
                 &cancel,
-                settings.config.crawl.max_frontier,
+                settings.config.crawl.sitemap_max_urls,
             )
             .await;
             let seeds: Vec<(String, Result<Url, String>)> = urls

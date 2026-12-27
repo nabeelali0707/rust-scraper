@@ -11,7 +11,8 @@ All notable changes to this project are documented here. The format follows
 - CLI and TOML/JSON config with strict validation (unknown keys are errors).
 - Seed URLs can be read from a text file with `--urls-file`.
 - `--sitemap URL` seeds a crawl from a `sitemap.xml`, including sitemap
-  indexes (nested up to 3 levels, at most 100 files).
+  indexes (nested up to 3 levels, at most 100 files). `--sitemap-max-urls N`
+  caps the number of page URLs taken from sitemaps (default 10000).
 - `--save-html DIR` keeps the HTML of every fetched page, named by URL hash.
 - `--fail-on-failures` exits with code `3` when any page failed, for CI use.
 - Extra request headers with `--header "NAME: VALUE"` or the `http.headers`
