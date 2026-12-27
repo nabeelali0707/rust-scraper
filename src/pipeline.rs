@@ -398,6 +398,14 @@ impl Crawler {
         };
         if let (Some(checkpoint), Some(path)) = (&checkpoint, &checkpoint_path) {
             checkpoint.verify(&settings.fingerprint, path)?;
+            if checkpoint.written_by_other_version() {
+                tracing::warn!(
+                    checkpoint = %path.display(),
+                    written_by = %checkpoint.tool_version,
+                    running = env!("CARGO_PKG_VERSION"),
+                    "checkpoint was written by another tool version; resuming anyway"
+                );
+            }
             tracing::info!(
                 checkpoint = %path.display(),
                 pending = checkpoint.pending.len(),

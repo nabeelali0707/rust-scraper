@@ -71,6 +71,12 @@ impl Checkpoint {
         Ok(Some(checkpoint))
     }
 
+    /// True when the file was written by a different tool version. Resuming is
+    /// still safe (the format version is checked), but the caller should warn.
+    pub fn written_by_other_version(&self) -> bool {
+        self.tool_version != env!("CARGO_PKG_VERSION")
+    }
+
     /// Ensures the checkpoint was produced with the same output schema.
     pub fn verify(&self, fingerprint: &str, path: &Path) -> Result<()> {
         ensure!(
@@ -224,5 +230,13 @@ mod tests {
         let checkpoint = sample();
         assert!(checkpoint.verify("abc", &path).is_ok());
         assert!(checkpoint.verify("other", &path).is_err());
+    }
+
+    #[test]
+    fn flags_a_checkpoint_from_another_tool_version() {
+        let mut checkpoint = sample();
+        assert!(!checkpoint.written_by_other_version());
+        checkpoint.tool_version = "0.0.0-old".into();
+        assert!(checkpoint.written_by_other_version());
     }
 }

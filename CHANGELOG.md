@@ -42,3 +42,9 @@ All notable changes to this project are documented here. The format follows
 - Crash-safe checkpoints: interrupted crawls resume without lost or duplicated
   records.
 - Integration test suite that runs against local mock servers.
+
+### Changed
+
+- Resuming from a checkpoint written by a different tool version logs a
+  warning. The crawl still resumes, because the checkpoint format version is
+  checked separately.
