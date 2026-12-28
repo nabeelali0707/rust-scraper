@@ -31,12 +31,21 @@ pub fn is_index(xml: &str) -> bool {
     xml.contains("<sitemapindex")
 }
 
-/// The URLs listed in `xml`, in document order, with XML entities decoded.
+/// The URLs listed in `xml`, in document order, with XML entities decoded and
+/// `<![CDATA[...]]>` wrappers removed.
 pub fn locations(xml: &str) -> Vec<String> {
     LOC.captures_iter(xml)
-        .map(|capture| unescape(capture[1].trim()))
+        .map(|capture| unescape(strip_cdata(capture[1].trim())))
         .filter(|url| !url.is_empty())
         .collect()
+}
+
+/// Removes a `<![CDATA[` ... `]]>` wrapper around a location value.
+fn strip_cdata(text: &str) -> &str {
+    text.strip_prefix("<![CDATA[")
+        .and_then(|rest| rest.strip_suffix("]]>"))
+        .unwrap_or(text)
+        .trim()
 }
 
 /// Decodes the five predefined XML entities. Anything else is left as is.
@@ -152,5 +161,17 @@ mod tests {
     fn decodes_entities_and_ignores_empty_locations() {
         assert_eq!(locations("<loc>&lt;a&gt;</loc><loc> </loc>"), ["<a>"]);
         assert_eq!(locations("no loc here"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn strips_cdata_wrappers_from_locations() {
+        let xml = r#"<urlset>
+            <url><loc><![CDATA[https://example.com/a?x=1&y=2]]></loc></url>
+            <url><loc><![CDATA[ https://example.com/b ]]></loc></url>
+        </urlset>"#;
+        assert_eq!(
+            locations(xml),
+            ["https://example.com/a?x=1&y=2", "https://example.com/b"]
+        );
     }
 }

@@ -50,3 +50,8 @@ All notable changes to this project are documented here. The format follows
 - Resuming from a checkpoint written by a different tool version logs a
   warning. The crawl still resumes, because the checkpoint format version is
   checked separately.
+
+### Fixed
+
+- Sitemap `<loc>` values wrapped in `<![CDATA[...]]>` are now decoded, so those
+  URLs become usable seeds.
