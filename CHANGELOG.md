@@ -56,6 +56,11 @@ All notable changes to this project are documented here. The format follows
   origins from being crawled. Measured on three local origins (180 pages,
   100 ms delay, 2 requests per origin): 16.9 s before, 7.6 s after at the
   default `--concurrency 8`.
+- A request now waits for its origin's politeness delay before it takes a
+  global request permit, and it gives that permit back before any retry
+  back-off. A request that only sleeps no longer uses a slot that another
+  origin needs. On the same three-origin test at `--concurrency 2` (where the
+  request cap is the limit) the crawl takes about 9.1 s instead of 9.9 s.
 
 ### Fixed
 

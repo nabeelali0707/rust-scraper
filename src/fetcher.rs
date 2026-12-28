@@ -259,6 +259,11 @@ impl Fetcher {
 
     /// Fetches `url` once (plus retries), honoring the origin's rate limit and
     /// in-flight cap. Never follows redirects.
+    ///
+    /// Permits are held for as little as possible: the origin permit covers the
+    /// whole fetch (so one origin cannot exceed its in-flight cap), while a
+    /// global permit is taken only after the origin's time slot has arrived and
+    /// is dropped before any retry back-off.
     pub async fn fetch(
         &self,
         url: &Url,
@@ -283,23 +288,26 @@ impl Fetcher {
             Ok(permit) => permit,
             Err(_) => return report(Err(FetchError::Cancelled), 0),
         };
-        // The origin permit comes first: a request waiting for a busy origin
-        // must not hold one of the global slots.
-        let _total = match self.limiter.acquire_total(cancel).await {
-            Ok(permit) => permit,
-            Err(_) => return report(Err(FetchError::Cancelled), 0),
-        };
 
         let mut attempts = 0;
         loop {
+            // The origin's time slot is reserved before any global permit is
+            // taken: a request that is only sleeping through its politeness
+            // delay must not hold a slot that another origin could use.
             if self.limiter.wait_turn(&origin, cancel).await.is_err() {
                 return report(Err(FetchError::Cancelled), attempts);
             }
             attempts += 1;
-            let result = tokio::select! {
-                biased;
-                _ = cancel.cancelled() => Err(FetchError::Cancelled),
-                result = self.attempt(url, options) => result,
+            let result = {
+                let _total = match self.limiter.acquire_total(cancel).await {
+                    Ok(permit) => permit,
+                    Err(_) => return report(Err(FetchError::Cancelled), attempts),
+                };
+                tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => Err(FetchError::Cancelled),
+                    result = self.attempt(url, options) => result,
+                }
             };
             let error = match result {
                 Ok(outcome) => return report(Ok(outcome), attempts),

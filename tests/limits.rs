@@ -3,10 +3,16 @@
 
 mod common;
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::*;
 use rust_scraper::CrawlStatus;
+use rust_scraper::Settings;
+use rust_scraper::fetcher::{FetchOptions, Fetcher};
+use rust_scraper::rate_limit::HostLimiter;
+use tokio_util::sync::CancellationToken;
+use url::Url;
 
 fn assert_min_gap(times: &[Instant], min: Duration) {
     for gap in gaps(times) {
@@ -73,6 +79,66 @@ async fn requests_per_second_limit_and_parallel_origins() {
         elapsed < Duration::from_millis(2000),
         "origins were serialized: {elapsed:?}"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_waiting_request_does_not_hold_a_global_slot() {
+    // A request that only sleeps through its own politeness delay must not hold
+    // a global in-flight permit: that would block every other origin.
+    let a = MockSite::start().await;
+    let b = MockSite::start().await;
+    a.html("/1", page("A1", "")).html("/2", page("A2", ""));
+    b.html("/1", page("B1", ""));
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), Vec::new());
+    config.crawl.same_domain = false;
+    config.crawl.respect_robots = false;
+    config.crawl.delay_ms = 400;
+    config.crawl.concurrency = 1;
+    config.crawl.per_origin_concurrency = 1;
+    let settings = Settings::from_config(config).expect("valid test config");
+
+    let limiter = Arc::new(HostLimiter::new(settings.request_interval, 1, 1));
+    let fetcher = Arc::new(Fetcher::new(&settings, limiter).expect("build the client"));
+    let options = FetchOptions {
+        max_body_bytes: 1 << 20,
+        accept_content_types: vec!["text/html".into()],
+        truncate_oversized: false,
+    };
+    let cancel = CancellationToken::new();
+
+    // The first request to A goes out at once and frees the only global slot.
+    let first = fetcher
+        .fetch(&Url::parse(&a.url("/1")).unwrap(), &options, &cancel)
+        .await;
+    assert!(first.result.is_ok(), "{:?}", first.result.err());
+
+    // The second request to A now waits 400 ms for its turn.
+    let sleeping = {
+        let fetcher = Arc::clone(&fetcher);
+        let url = Url::parse(&a.url("/2")).unwrap();
+        let options = options.clone();
+        let cancel = cancel.clone();
+        tokio::spawn(async move { fetcher.fetch(&url, &options, &cancel).await })
+    };
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(
+        !sleeping.is_finished(),
+        "A's second request should still wait"
+    );
+
+    // B must be served now, not when A's delay is over.
+    let started = Instant::now();
+    let second = fetcher
+        .fetch(&Url::parse(&b.url("/1")).unwrap(), &options, &cancel)
+        .await;
+    let waited = started.elapsed();
+    assert!(second.result.is_ok(), "{:?}", second.result.err());
+    assert!(
+        waited < Duration::from_millis(150),
+        "another origin waited {waited:?} behind a politeness sleep"
+    );
+    assert!(sleeping.await.unwrap().result.is_ok());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -572,6 +572,9 @@ Politeness is enforced by two permits, not by the number of workers:
 requests overall. A worker that waits for a busy origin's permit does not hold a
 request slot, so the other origins keep going. Before this, a run of links from
 one origin filled the whole pool and the crawl of other origins started late.
+The order is the same for the delay: a request waits for its origin's turn
+first, then takes the shared slot, and it gives the slot back before a retry
+back-off. A request that is only sleeping never blocks another origin.
 
 ## Security
 

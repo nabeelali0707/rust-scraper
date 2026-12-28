@@ -72,6 +72,16 @@ not change. The single-origin run in the table above did not change (15.7 s vs
 15.6 s, within noise) because it is limited by the 500 ms delay, not by
 concurrency.
 
+A second problem showed when the request cap is the limit. A worker used its
+shared permit while it slept through its origin's delay, so that permit was not
+free for another origin. Now a request waits for its origin's turn before it
+takes a shared permit, and it releases the permit before a retry back-off. At
+`--concurrency 2` the same three-origin crawl takes about 9.1 s (three runs:
+9.10 s, 9.15 s, 9.39 s); one run on the old code took 9.9 s. At
+`--concurrency 4` and above the
+time stays at the 6.1 s floor. A test that would fail with the old order is
+`tests/limits.rs::a_waiting_request_does_not_hold_a_global_slot`.
+
 To reproduce, run `python compare/make_origins.py`, start the three servers, and
 run:
 
