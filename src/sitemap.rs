@@ -49,12 +49,15 @@ fn strip_cdata(text: &str) -> &str {
 }
 
 /// Decodes the five predefined XML entities. Anything else is left as is.
+///
+/// `&amp;` is decoded last, so a doubly escaped entity such as `&amp;lt;`
+/// becomes `&lt;` and not `<`.
 fn unescape(text: &str) -> String {
-    text.replace("&amp;", "&")
-        .replace("&lt;", "<")
+    text.replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
+        .replace("&amp;", "&")
 }
 
 /// Reads `roots` and every sitemap index below them, and returns the page URLs
@@ -160,6 +163,11 @@ mod tests {
     #[test]
     fn decodes_entities_and_ignores_empty_locations() {
         assert_eq!(locations("<loc>&lt;a&gt;</loc><loc> </loc>"), ["<a>"]);
+        assert_eq!(
+            locations("<loc>&quot;q&quot; &apos;s&apos;</loc>"),
+            ["\"q\" 's'"]
+        );
+        assert_eq!(locations("<loc>&amp;amp;</loc>"), ["&amp;"]);
         assert_eq!(locations("no loc here"), Vec::<String>::new());
     }
 

@@ -55,3 +55,5 @@ All notable changes to this project are documented here. The format follows
 
 - Sitemap `<loc>` values wrapped in `<![CDATA[...]]>` are now decoded, so those
   URLs become usable seeds.
+- XML entities in sitemap locations are decoded in the right order, so a doubly
+  escaped value such as `&amp;lt;` stays `&lt;`.
