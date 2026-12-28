@@ -57,3 +57,5 @@ All notable changes to this project are documented here. The format follows
   URLs become usable seeds.
 - XML entities in sitemap locations are decoded in the right order, so a doubly
   escaped value such as `&amp;lt;` stays `&lt;`.
+- A sitemap that lists the same URL twice no longer uses two slots of
+  `--sitemap-max-urls`; duplicates are dropped.

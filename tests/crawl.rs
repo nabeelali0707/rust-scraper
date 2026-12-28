@@ -582,6 +582,35 @@ async fn sitemap_url_cap_keeps_the_first_entries() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sitemap_duplicate_urls_do_not_use_the_cap() {
+    let site = MockSite::start().await;
+    let a = site.url("/a");
+    let xml = format!(
+        "<urlset><url><loc>{a}</loc></url><url><loc>{a}</loc></url><url><loc>{}</loc></url></urlset>",
+        site.url("/b")
+    );
+    site.route("/sitemap.xml", Reply::text("application/xml", xml));
+    for path in ["/a", "/b"] {
+        site.html(path, page("P", ""));
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = test_config(dir.path(), Vec::new());
+    config.crawl.sitemaps = vec![site.url("/sitemap.xml")];
+    config.crawl.sitemap_max_urls = 2;
+
+    let report = crawl(config).await;
+
+    assert_eq!(report.stats.sitemap_urls, 2, "the duplicate is not counted");
+    assert_eq!(site.hits_for("/a"), 1);
+    assert_eq!(
+        site.hits_for("/b"),
+        1,
+        "the second distinct URL fits the cap"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn follows_a_sitemap_index() {
     let site = MockSite::start().await;
     let index = format!(

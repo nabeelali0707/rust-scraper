@@ -70,6 +70,8 @@ pub async fn collect(
 ) -> Vec<String> {
     let mut queue: VecDeque<(Url, u8)> = roots.iter().cloned().map(|url| (url, 0)).collect();
     let mut seen = HashSet::new();
+    // Page URLs already taken, so a repeated entry does not use up the cap.
+    let mut seen_urls = HashSet::new();
     let mut urls = Vec::new();
     let mut fetches = 0usize;
 
@@ -114,7 +116,7 @@ pub async fn collect(
                 if depth < MAX_SITEMAP_DEPTH {
                     queue.push_back((child, depth + 1));
                 }
-            } else if urls.len() < max_urls {
+            } else if urls.len() < max_urls && seen_urls.insert(child.to_string()) {
                 urls.push(entry);
             }
         }
