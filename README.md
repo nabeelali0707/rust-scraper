@@ -567,6 +567,12 @@ the pending pages without losing or duplicating a record.
 HTML parsing runs on blocking threads and returns owned strings and URLs, so
 nothing borrowed from the parser crosses back into async code.
 
+Politeness is enforced by two permits, not by the number of workers:
+`per_origin_concurrency` limits requests to one origin and `concurrency` limits
+requests overall. A worker that waits for a busy origin's permit does not hold a
+request slot, so the other origins keep going. Before this, a run of links from
+one origin filled the whole pool and the crawl of other origins started late.
+
 ## Security
 
 The crawler treats every URL as untrusted, including redirect targets and links

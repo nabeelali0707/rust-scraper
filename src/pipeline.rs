@@ -445,9 +445,11 @@ impl Crawler {
             .collect();
 
         let outputs = OutputSink::open(&settings, checkpoint.as_ref().map(|c| &c.outputs))?;
+        let concurrency = settings.config.crawl.concurrency;
         let limiter = Arc::new(HostLimiter::new(
             settings.request_interval,
             settings.config.crawl.per_origin_concurrency,
+            concurrency,
         ));
         let fetcher = Fetcher::new(&settings, limiter)?;
 
@@ -524,7 +526,11 @@ impl Crawler {
             coordinator.add_seed(&raw, parsed)?;
         }
 
-        let concurrency = settings.config.crawl.concurrency;
+        // `concurrency` caps requests in flight (enforced by the limiter). The
+        // frontier is ordered by discovery, so a long run of one origin's links
+        // would otherwise fill every task slot and leave other origins idle
+        // while they wait on that origin's permit.
+        let max_tasks = concurrency.saturating_mul(32).clamp(64, 1024);
         let mut tasks: JoinSet<(u64, PageOutcome)> = JoinSet::new();
         let mut stopping = false;
         loop {
@@ -532,7 +538,7 @@ impl Crawler {
                 stopping = true;
                 tracing::warn!("shutdown requested: stopping in-flight pages and saving state");
             }
-            while !stopping && tasks.len() < concurrency {
+            while !stopping && tasks.len() < max_tasks {
                 let Some(job) = coordinator.next_job() else {
                     break;
                 };

@@ -283,6 +283,12 @@ impl Fetcher {
             Ok(permit) => permit,
             Err(_) => return report(Err(FetchError::Cancelled), 0),
         };
+        // The origin permit comes first: a request waiting for a busy origin
+        // must not hold one of the global slots.
+        let _total = match self.limiter.acquire_total(cancel).await {
+            Ok(permit) => permit,
+            Err(_) => return report(Err(FetchError::Cancelled), 0),
+        };
 
         let mut attempts = 0;
         loop {

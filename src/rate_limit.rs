@@ -33,6 +33,8 @@ pub struct HostLimiter {
     base_interval: Duration,
     max_in_flight: usize,
     origins: Mutex<HashMap<String, Arc<OriginState>>>,
+    /// Cap on requests in flight across every origin (`crawl.concurrency`).
+    total: Arc<Semaphore>,
 }
 
 #[derive(Debug)]
@@ -50,12 +52,14 @@ struct Schedule {
 
 impl HostLimiter {
     /// `base_interval` is the minimum spacing between request starts to one
-    /// origin; `max_in_flight` caps concurrent requests to one origin.
-    pub fn new(base_interval: Duration, max_in_flight: usize) -> Self {
+    /// origin; `max_in_flight` caps concurrent requests to one origin and
+    /// `max_total_in_flight` caps them across all origins.
+    pub fn new(base_interval: Duration, max_in_flight: usize, max_total_in_flight: usize) -> Self {
         Self {
             base_interval,
             max_in_flight: max_in_flight.max(1),
             origins: Mutex::new(HashMap::new()),
+            total: Arc::new(Semaphore::new(max_total_in_flight.max(1))),
         }
     }
 
@@ -118,6 +122,21 @@ impl HostLimiter {
         sleep_until(slot, cancel).await
     }
 
+    /// Takes one of the global in-flight permits; released on drop. A worker
+    /// that must wait for one origin takes this only after that origin's permit,
+    /// so a busy origin never holds a global slot that another origin needs.
+    pub async fn acquire_total(
+        &self,
+        cancel: &CancellationToken,
+    ) -> Result<OwnedSemaphorePermit, Cancelled> {
+        let total = Arc::clone(&self.total);
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Err(Cancelled),
+            permit = total.acquire_owned() => permit.map_err(|_| Cancelled),
+        }
+    }
+
     /// Takes one of the origin's in-flight permits; released on drop.
     pub async fn acquire(
         &self,
@@ -156,7 +175,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn spaces_requests_per_origin() {
-        let limiter = HostLimiter::new(Duration::from_millis(500), 4);
+        let limiter = HostLimiter::new(Duration::from_millis(500), 4, 8);
         let cancel = CancellationToken::new();
         let start = Instant::now();
         for _ in 0..3 {
@@ -173,7 +192,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn concurrent_waiters_get_distinct_slots() {
-        let limiter = Arc::new(HostLimiter::new(Duration::from_millis(200), 8));
+        let limiter = Arc::new(HostLimiter::new(Duration::from_millis(200), 8, 8));
         let start = Instant::now();
         let mut handles = Vec::new();
         for _ in 0..5 {
@@ -197,7 +216,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn crawl_delay_raises_but_never_lowers_interval() {
-        let limiter = HostLimiter::new(Duration::from_millis(100), 1);
+        let limiter = HostLimiter::new(Duration::from_millis(100), 1, 8);
         assert!(limiter.raise_interval(A, Duration::from_secs(2)));
         assert!(!limiter.raise_interval(A, Duration::from_millis(50)));
         assert_eq!(limiter.interval(A), Duration::from_secs(2));
@@ -212,7 +231,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn defer_pushes_back_the_whole_origin() {
-        let limiter = HostLimiter::new(Duration::from_millis(100), 1);
+        let limiter = HostLimiter::new(Duration::from_millis(100), 1, 8);
         let cancel = CancellationToken::new();
         let start = Instant::now();
         limiter.wait_turn(A, &cancel).await.unwrap();
@@ -225,7 +244,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn waits_are_cancellable() {
-        let limiter = HostLimiter::new(Duration::from_secs(60), 1);
+        let limiter = HostLimiter::new(Duration::from_secs(60), 1, 8);
         let cancel = CancellationToken::new();
         limiter.wait_turn(A, &cancel).await.unwrap();
 
@@ -241,7 +260,7 @@ mod tests {
 
     #[tokio::test]
     async fn caps_in_flight_requests_per_origin() {
-        let limiter = HostLimiter::new(Duration::ZERO, 2);
+        let limiter = HostLimiter::new(Duration::ZERO, 2, 8);
         let cancel = CancellationToken::new();
         let first = limiter.acquire(A, &cancel).await.unwrap();
         let _second = limiter.acquire(A, &cancel).await.unwrap();
@@ -258,5 +277,31 @@ mod tests {
 
         cancel.cancel();
         assert_eq!(limiter.acquire(A, &cancel).await.err(), Some(Cancelled));
+    }
+
+    #[tokio::test]
+    async fn caps_total_in_flight_across_origins() {
+        // Two permits per origin, three overall: the third concurrent request
+        // waits even when it targets a free origin.
+        let limiter = HostLimiter::new(Duration::ZERO, 2, 3);
+        let cancel = CancellationToken::new();
+        let _a1 = limiter.acquire(A, &cancel).await.unwrap();
+        let _a2 = limiter.acquire(A, &cancel).await.unwrap();
+        let _b1 = limiter.acquire(B, &cancel).await.unwrap();
+        let _t1 = limiter.acquire_total(&cancel).await.unwrap();
+        let _t2 = limiter.acquire_total(&cancel).await.unwrap();
+        let _t3 = limiter.acquire_total(&cancel).await.unwrap();
+
+        let blocked =
+            tokio::time::timeout(Duration::from_millis(50), limiter.acquire_total(&cancel)).await;
+        assert!(blocked.is_err(), "a fourth global slot must wait");
+
+        drop(_t1);
+        let freed =
+            tokio::time::timeout(Duration::from_secs(1), limiter.acquire_total(&cancel)).await;
+        assert!(freed.is_ok());
+
+        cancel.cancel();
+        assert_eq!(limiter.acquire_total(&cancel).await.err(), Some(Cancelled));
     }
 }

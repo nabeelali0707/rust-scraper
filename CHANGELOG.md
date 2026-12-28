@@ -50,6 +50,12 @@ All notable changes to this project are documented here. The format follows
 - Resuming from a checkpoint written by a different tool version logs a
   warning. The crawl still resumes, because the checkpoint format version is
   checked separately.
+- A crawl with several origins is much faster. `crawl.concurrency` now limits
+  requests in flight with a shared permit instead of the number of worker
+  tasks, so tasks that wait for a busy origin's permit do not stop other
+  origins from being crawled. Measured on three local origins (180 pages,
+  100 ms delay, 2 requests per origin): 16.9 s before, 7.6 s after at the
+  default `--concurrency 8`.
 
 ### Fixed
 

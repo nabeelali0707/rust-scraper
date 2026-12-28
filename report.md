@@ -46,6 +46,47 @@ The time numbers come from one small local run. Both tools used the same delay
 and concurrency, so the times are close. This is not a speed benchmark. The
 Scrapy time includes Python start-up.
 
+## Throughput test: many origins
+
+A crawl of one origin can never be faster than the delay allows: 31 pages with
+500 ms between requests takes at least 15 s in both tools. The crawler's own
+speed shows on a site with more than one origin, where the origins can be
+crawled at the same time.
+
+I served three local origins (`127.0.0.1:8100`, `8101`, `8102`), each with an
+index and 60 pages, and crawled all three with `--delay-ms 100` and
+`--per-origin-concurrency 2`. The floor is about 6.1 s (61 requests per origin).
+
+| `--concurrency` | rust-scraper before | rust-scraper after |
+|---|---|---|
+| 8 (default) | 16.9 s | 7.6 s |
+| 32 | 12.2 s | 6.5 s |
+
+Before the change, the worker pool filled with links of the first origin. Six of
+eight workers waited for that origin's two permits, and the other origins were
+not crawled until the first one was nearly done. The crawler had no global
+request cap other than the task count, so the fix was to add a shared permit for
+`crawl.concurrency` requests and let extra tasks wait for their origin. Requests
+in flight stay at or below `crawl.concurrency`, and per-origin politeness did
+not change. The single-origin run in the table above did not change (15.7 s vs
+15.6 s, within noise) because it is limited by the 500 ms delay, not by
+concurrency.
+
+To reproduce, run `python compare/make_origins.py`, start the three servers, and
+run:
+
+```sh
+./target/release/rust-scraper.exe \
+    --urls http://127.0.0.1:8100/ http://127.0.0.1:8101/ http://127.0.0.1:8102/ \
+    --max-depth 1 --max-pages 500 --delay-ms 100 \
+    --per-origin-concurrency 2 --concurrency 8 \
+    --field t=h1 --allow-private-networks --overwrite --output-jsonl out/multi.jsonl
+```
+
+A crawl of 401 small pages on one origin with `--delay-ms 0` took 1.7 s, and the
+process used only 31 ms of CPU time. The remaining time is the server and the
+network, not the parser.
+
 ## Crash test (force kill, then resume)
 
 I killed each tool with a force kill in the middle of the same crawl, then ran
