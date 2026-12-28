@@ -1,0 +1,35 @@
+# Same job as compare/site_spider.py, for the comparison in report.md.
+#   cargo run --release -- --config compare/rust.toml
+
+seeds = ["http://127.0.0.1:8099/"]
+
+[crawl]
+max_pages = 31
+max_depth = 1
+concurrency = 8
+per_origin_concurrency = 2
+delay_ms = 500
+same_domain = true
+respect_robots = true
+
+[links]
+selector = "a[href]"
+
+[extract]
+# Only product pages produce records, like the Scrapy spider's parse_page.
+pages = ['/page\d+\.html$']
+
+[[extract.fields]]
+name = "title"
+selector = "h1"
+
+[[extract.fields]]
+name = "price"
+selector = "span.price"
+
+[output]
+jsonl = "compare/out/rust.jsonl"
+failures = "compare/out/rust-failures.jsonl"
+
+[security]
+allow_private_networks = true

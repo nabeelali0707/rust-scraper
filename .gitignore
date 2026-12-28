@@ -7,6 +7,11 @@
 *.tmp
 *.part
 
+# Comparison run artefacts (see report.md)
+compare/site/
+compare/out/
+.venv-scrapy/
+
 # Local environment / secrets
 .env
 .env.*
