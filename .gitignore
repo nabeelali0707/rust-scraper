@@ -10,6 +10,8 @@
 # Comparison run artefacts (see report.md)
 compare/site/
 compare/out/
+compare/server.log
+__pycache__/
 .venv-scrapy/
 
 # Local environment / secrets
