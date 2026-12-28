@@ -655,6 +655,17 @@ fn human_bytes(bytes: u64) -> String {
         value /= 1024.0;
         unit = next;
     }
+    // Rounding can push a value up to 1024.0 (for example 1 MiB - 1 byte), so
+    // promote it to the next unit instead of printing "1024.0 KiB".
+    if value >= 1023.95 && unit != "TiB" {
+        value /= 1024.0;
+        unit = match unit {
+            "B" => "KiB",
+            "KiB" => "MiB",
+            "MiB" => "GiB",
+            _ => "TiB",
+        };
+    }
     format!("{value:.1} {unit}")
 }
 
@@ -903,6 +914,11 @@ mod tests {
         assert_eq!(human_bytes(512), "512 B");
         assert_eq!(human_bytes(1536), "1.5 KiB");
         assert_eq!(human_bytes(5 * 1024 * 1024), "5.0 MiB");
+        // Rounding must not print 1024.0 of the smaller unit.
+        assert_eq!(human_bytes(1024 * 1024 - 1), "1.0 MiB");
+        assert_eq!(human_bytes(1023), "1023 B");
+        assert_eq!(human_bytes(1024 * 1024 * 1024 - 1), "1.0 GiB");
+        assert_eq!(human_bytes(1536 * 1024), "1.5 MiB");
         assert_eq!(human_duration(Duration::from_millis(850)), "850ms");
         assert_eq!(human_duration(Duration::from_millis(12_340)), "12.3s");
         assert_eq!(human_duration(Duration::from_secs(125)), "2m 5s");

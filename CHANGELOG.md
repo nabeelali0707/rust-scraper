@@ -59,3 +59,5 @@ All notable changes to this project are documented here. The format follows
   escaped value such as `&amp;lt;` stays `&lt;`.
 - A sitemap that lists the same URL twice no longer uses two slots of
   `--sitemap-max-urls`; duplicates are dropped.
+- The download size in the run summary no longer shows `1024.0 KiB`; values
+  that round up are shown in the next unit (for example `1.0 MiB`).
