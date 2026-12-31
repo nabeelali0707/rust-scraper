@@ -64,6 +64,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- An `X-Robots-Tag` agent prefix now covers every rule after it on the same
+  header line. `X-Robots-Tag: googlebot: noindex, nofollow` no longer applies
+  `nofollow` to this crawler. Separate header lines still start with no agent.
 - Sitemap `<loc>` values with numeric character references (`&#38;`, `&#x26;`)
   are now decoded, so those URLs become usable seeds.
 - The "sitemap limit reached" warning is logged only when a sitemap was

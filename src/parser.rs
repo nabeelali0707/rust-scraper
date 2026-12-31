@@ -134,7 +134,7 @@ pub struct ParseRequest<'a> {
     pub pagination: Option<&'a Selector>,
     /// Honor `<meta name="robots" content="nofollow">` for link discovery.
     pub respect_nofollow: bool,
-    /// `X-Robots-Tag` response headers, joined with `, `.
+    /// `X-Robots-Tag` response headers, one per line.
     pub x_robots_tag: Option<&'a str>,
     /// Product token that may also be used as a meta tag name (e.g. `<meta name="rust-scraper">`).
     pub robots_token: &'a str,
@@ -299,25 +299,32 @@ fn document_base(document: &Html, page_url: &Url) -> Url {
 }
 
 /// True when an `X-Robots-Tag` value contains `wanted` (`nofollow` or
-/// `noindex`). A value may name agents (`googlebot: nofollow`); only the generic
-/// form and values for our own token apply.
+/// `noindex`). Each header line starts with no agent. An agent prefix
+/// (`googlebot: noindex, nofollow`) applies to every rule after it on the same
+/// line, and only the generic form and rules for our own token apply.
 fn header_directive(value: Option<&str>, robots_token: &str, wanted: &str) -> bool {
     let Some(value) = value else {
         return false;
     };
-    value.split(',').any(|directive| {
-        let directive = directive.trim();
-        let (agents, rule) = match directive.split_once(':') {
-            Some((agents, rule)) => (Some(agents.trim()), rule.trim()),
-            None => (None, directive),
-        };
-        let applies = match agents {
-            None => true,
-            Some(agents) => agents
-                .split_whitespace()
-                .any(|agent| !robots_token.is_empty() && agent.eq_ignore_ascii_case(robots_token)),
-        };
-        applies && robots_directive_matches(rule, wanted)
+    value.lines().any(|line| {
+        let mut agents: Option<&str> = None;
+        line.split(',').any(|directive| {
+            let directive = directive.trim();
+            let rule = match directive.split_once(':') {
+                Some((agent, rule)) => {
+                    agents = Some(agent.trim());
+                    rule.trim()
+                }
+                None => directive,
+            };
+            let applies = match agents {
+                None => true,
+                Some(agents) => agents.split_whitespace().any(|agent| {
+                    !robots_token.is_empty() && agent.eq_ignore_ascii_case(robots_token)
+                }),
+            };
+            applies && robots_directive_matches(rule, wanted)
+        })
     })
 }
 
@@ -736,6 +743,25 @@ mod tests {
 
         let page = parse_page(html, &page_url(), &request("googlebot: nofollow"));
         assert!(!page.nofollow, "a rule for another agent does not apply");
+
+        let page = parse_page(html, &page_url(), &request("googlebot: noindex, nofollow"));
+        assert!(
+            !page.nofollow,
+            "an agent prefix covers every rule after it on the line"
+        );
+
+        let page = parse_page(
+            html,
+            &page_url(),
+            &request("rust-scraper: noindex, nofollow"),
+        );
+        assert!(page.nofollow, "our own prefix covers every rule");
+
+        let page = parse_page(html, &page_url(), &request("googlebot: nofollow\nnoindex"));
+        assert!(
+            page.nofollow,
+            "an agent prefix on one header line does not apply to the next"
+        );
 
         let page = parse_page(
             html,

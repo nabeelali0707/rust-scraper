@@ -108,7 +108,7 @@ pub struct FetchOptions {
 pub struct FetchedBody {
     pub status: u16,
     pub content_type: Option<String>,
-    /// All `X-Robots-Tag` values, joined with `, `.
+    /// All `X-Robots-Tag` values, one per line.
     pub x_robots_tag: Option<String>,
     pub bytes: Vec<u8>,
     pub truncated: bool,
@@ -427,7 +427,9 @@ impl Fetcher {
                 .iter()
                 .filter_map(|value| value.to_str().ok())
                 .collect();
-            (!values.is_empty()).then(|| values.join(", "))
+            // One header value per line keeps an agent prefix on one header
+            // from leaking into the next header.
+            (!values.is_empty()).then(|| values.join("\n"))
         };
         let (bytes, truncated) = read_body(response, options).await?;
         if content_type.is_none()
