@@ -55,7 +55,7 @@ pub struct Cli {
     #[arg(long = "urls", value_name = "URL", num_args = 1.., action = ArgAction::Append)]
     pub urls: Vec<String>,
 
-    /// Read seed URLs from a text file: one URL per line, `#` starts a comment.
+    /// Read seed URLs from a text file: one URL per line; lines that start with `#` are ignored.
     #[arg(long, value_name = "PATH")]
     pub urls_file: Option<PathBuf>,
 
