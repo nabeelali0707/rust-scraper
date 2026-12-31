@@ -78,9 +78,15 @@ pub async fn collect(
     let mut seen_urls = HashSet::new();
     let mut urls = Vec::new();
     let mut fetches = 0usize;
+    let mut limited = false;
 
     while let Some((url, depth)) = queue.pop_front() {
-        if cancel.is_cancelled() || fetches >= MAX_SITEMAP_FETCHES || urls.len() >= max_urls {
+        if cancel.is_cancelled() || urls.len() >= max_urls {
+            break;
+        }
+        if fetches >= MAX_SITEMAP_FETCHES {
+            // A sitemap is still queued, so this limit is what stops the loop.
+            limited = true;
             break;
         }
         if !seen.insert(url.to_string()) {
@@ -126,7 +132,7 @@ pub async fn collect(
         }
     }
 
-    if fetches >= MAX_SITEMAP_FETCHES {
+    if limited {
         tracing::warn!(
             limit = MAX_SITEMAP_FETCHES,
             "sitemap limit reached; further sitemaps were skipped"

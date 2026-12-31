@@ -64,6 +64,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The "sitemap limit reached" warning is logged only when a sitemap was
+  actually skipped. A crawl that read exactly 100 files and finished no longer
+  sees a false warning.
 - A sitemap is treated as an index only when it has a real `<sitemapindex>`
   tag. URL text or a comment that merely contains the word no longer changes
   how the file is read.
