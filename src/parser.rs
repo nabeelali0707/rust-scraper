@@ -779,6 +779,35 @@ mod tests {
     }
 
     #[test]
+    fn resolves_protocol_relative_and_unicode_links() {
+        let links = sel(DEFAULT_LINK_SELECTOR);
+        // The base href is not an http(s) URL, so it is ignored.
+        let html = r#"<html><head><base href="mailto:base@shop.example"></head><body>
+            <a href="//cdn.example/a">A</a>
+            <a href="/café/меню?q=1">B</a>
+            <a href="?page=2">C</a>
+        </body></html>"#;
+        let page = parse_page(
+            html,
+            &page_url(),
+            &ParseRequest {
+                links: Some(&links),
+                ..ParseRequest::default()
+            },
+        );
+        let urls: Vec<&str> = page.links.iter().map(Url::as_str).collect();
+        assert_eq!(
+            urls,
+            [
+                "https://cdn.example/a",
+                "https://shop.example/caf%C3%A9/%D0%BC%D0%B5%D0%BD%D1%8E?q=1",
+                "https://shop.example/catalog/page-1.html?page=2",
+            ]
+        );
+        assert_eq!(page.invalid_links, 0);
+    }
+
+    #[test]
     fn normalizes_whitespace_and_control_characters() {
         assert_eq!(
             normalize_text(["  a \n\t b\u{a0}c\u{200b}d \u{7} "]),
