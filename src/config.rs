@@ -2196,7 +2196,10 @@ mod tests {
         let mut checked = 0;
         for entry in std::fs::read_dir(&dir).unwrap() {
             let path = entry.unwrap().path();
-            if path.extension().and_then(|ext| ext.to_str()) != Some("toml") {
+            if !matches!(
+                path.extension().and_then(|ext| ext.to_str()),
+                Some("toml" | "json")
+            ) {
                 continue;
             }
             let mut config = Config::from_path(&path).unwrap();
@@ -2205,7 +2208,7 @@ mod tests {
                 .unwrap_or_else(|err| panic!("{}: {err:#}", path.display()));
             checked += 1;
         }
-        assert!(checked >= 2, "expected the bundled example configs");
+        assert!(checked >= 3, "expected the bundled example configs");
     }
 
     #[test]

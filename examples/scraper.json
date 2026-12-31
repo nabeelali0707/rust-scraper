@@ -1,0 +1,20 @@
+{
+  "seeds": ["https://example.com/"],
+  "crawl": {
+    "max_pages": 20,
+    "max_depth": 1,
+    "delay_ms": 1000
+  },
+  "extract": {
+    "pages": ["/articles/"],
+    "fields": [
+      { "name": "title", "selector": "h1", "required": true },
+      { "name": "link", "selector": "a.read-more", "attr": "href" }
+    ]
+  },
+  "output": {
+    "jsonl": "out/articles.jsonl",
+    "csv": "out/articles.csv",
+    "checkpoint": "out/articles-state.json"
+  }
+}
