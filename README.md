@@ -466,6 +466,19 @@ rust-scraper --urls https://example.com/ \
   --output-jsonl - | jq -c .
 ```
 
+Send an API key and a language header with every request (keep the key in an
+environment variable):
+
+```sh
+rust-scraper --urls https://api.example.com/items \
+  --header "Authorization: Bearer $API_TOKEN" \
+  --header "Accept-Language: en-GB" \
+  --field name=h1 --output-jsonl out/items.jsonl
+```
+
+A later `--header` with the same name replaces an earlier one. `Host`,
+`Content-Length`, `Connection` and `Transfer-Encoding` are rejected.
+
 Scrape a local development server (private addresses are blocked by default):
 
 ```sh
