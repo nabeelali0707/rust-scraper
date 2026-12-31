@@ -186,7 +186,8 @@ fn agent_token(value: &str) -> String {
 }
 
 /// Upper-cases existing percent-escapes and escapes bytes outside printable
-/// ASCII, so that patterns and URL paths compare consistently.
+/// ASCII (and a stray `%` that does not start an escape), so that patterns and
+/// URL paths compare consistently.
 fn normalize_for_match(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut out = String::with_capacity(bytes.len());
@@ -203,7 +204,7 @@ fn normalize_for_match(input: &str) -> String {
             out.push(char::from(bytes[i + 2].to_ascii_uppercase()));
             i += 3;
         } else {
-            if b <= 0x20 || b >= 0x7f {
+            if b <= 0x20 || b >= 0x7f || b == b'%' {
                 out.push_str(&format!("%{b:02X}"));
             } else {
                 out.push(char::from(b));
@@ -491,6 +492,16 @@ mod tests {
         assert!(!r.is_allowed("/%7Euser/home"));
         assert!(!r.is_allowed("/caf%C3%A9/menu"));
         assert!(r.is_allowed("/cafe"));
+    }
+
+    #[test]
+    fn escapes_a_stray_percent_sign() {
+        // `%` without two hex digits is literal, so both sides must encode it
+        // the same way to match.
+        let r = robots("User-agent: *\nDisallow: /100%$\n");
+        assert!(!r.is_allowed("/100%25"));
+        assert!(!r.is_allowed("/100%"));
+        assert!(r.is_allowed("/100%25x"));
     }
 
     #[test]

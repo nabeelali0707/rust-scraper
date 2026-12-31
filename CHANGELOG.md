@@ -64,6 +64,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A robots.txt rule with a literal `%` (for example `/100%`) now matches the
+  same path written as `/100%25`, and the other way round.
 - CSV formula escaping keeps a leading `'` only off real numbers. A cell such
   as `-1+1` or `-1-1` looks numeric by its characters but is a formula, so it
   now gets the prefix too.
