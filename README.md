@@ -529,6 +529,11 @@ widen the range more than necessary.
 them. That is the crawler working as intended: ask the site owner or find another
 source. `--ignore-robots` is only for sites you own or are authorized to test.
 
+**Pages are skipped as `crawl_delay_too_long`.** The site's `robots.txt` asks
+for a `Crawl-delay` longer than `--max-crawl-delay-secs` (default 60). The
+crawler skips that origin instead of waiting. Raise the limit with
+`--max-crawl-delay-secs`, or leave it and respect the site's request.
+
 **The crawl stops at "page budget reached".** Raise `--max-pages` and run again
 with the same `--resume-state` and outputs; the crawl continues where it stopped.
 
