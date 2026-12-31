@@ -936,8 +936,14 @@ mod tests {
         assert_eq!(human_bytes(1023), "1023 B");
         assert_eq!(human_bytes(1024 * 1024 * 1024 - 1), "1.0 GiB");
         assert_eq!(human_bytes(1536 * 1024), "1.5 MiB");
+        let tib = 1024_u64 * 1024 * 1024 * 1024;
+        assert_eq!(human_bytes(tib), "1.0 TiB");
+        assert_eq!(human_bytes(tib - 1), "1.0 TiB");
+        assert_eq!(human_bytes(2 * tib), "2.0 TiB");
         assert_eq!(human_duration(Duration::from_millis(850)), "850ms");
         assert_eq!(human_duration(Duration::from_millis(12_340)), "12.3s");
+        assert_eq!(human_duration(Duration::from_secs(59)), "59.0s");
+        assert_eq!(human_duration(Duration::from_secs(60)), "1m 0s");
         assert_eq!(human_duration(Duration::from_secs(125)), "2m 5s");
         assert_eq!(human_duration(Duration::from_secs(3725)), "1h 2m 5s");
     }
