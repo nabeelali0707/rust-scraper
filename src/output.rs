@@ -447,14 +447,24 @@ fn csv_row(record: &Record, list_separator: &str, escape_formulas: bool) -> Vec<
 /// left untouched.
 pub fn escape_formula(cell: String) -> String {
     let risky = cell.starts_with(['=', '+', '-', '@', '\t', '\r']);
-    let numeric = cell
-        .chars()
-        .all(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '+' | '-' | 'e' | 'E' | '%' | ' '));
-    if risky && !numeric {
+    if risky && !is_plain_number(&cell) {
         format!("'{cell}")
     } else {
         cell
     }
+}
+
+/// True when a cell is only a number (`-5.00`, `+12%`, `1,234.50`, `1e5`), which
+/// a spreadsheet shows as a value and not as code. Anything else that starts
+/// with a risky character (for example `-1+1`) is treated as a formula.
+fn is_plain_number(cell: &str) -> bool {
+    let trimmed = cell.trim();
+    let unsigned = trimmed.strip_suffix('%').unwrap_or(trimmed).trim();
+    let cleaned: String = unsigned
+        .chars()
+        .filter(|c| !matches!(c, ',' | ' '))
+        .collect();
+    !cleaned.is_empty() && cleaned.parse::<f64>().is_ok_and(f64::is_finite)
 }
 
 /// Counters for one crawl (cumulative across resumes).
@@ -840,6 +850,13 @@ mod tests {
         );
         assert_eq!(escape_formula("-5.00".into()), "-5.00");
         assert_eq!(escape_formula("+12%".into()), "+12%");
+        assert_eq!(escape_formula("-1,234.50".into()), "-1,234.50");
+        assert_eq!(escape_formula("-1e5".into()), "-1e5");
+        // Arithmetic that only looks numeric must still be neutralized.
+        assert_eq!(escape_formula("-1+1".into()), "'-1+1");
+        assert_eq!(escape_formula("+2*3".into()), "'+2*3");
+        assert_eq!(escape_formula("-1-1".into()), "'-1-1");
+        assert_eq!(escape_formula("-inf".into()), "'-inf");
         assert_eq!(escape_formula("plain text".into()), "plain text");
         assert_eq!(escape_formula("\t=1+1".into()), "'\t=1+1");
         assert_eq!(escape_formula("\r=1+1".into()), "'\r=1+1");

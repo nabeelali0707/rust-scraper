@@ -64,6 +64,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- CSV formula escaping keeps a leading `'` only off real numbers. A cell such
+  as `-1+1` or `-1-1` looks numeric by its characters but is a formula, so it
+  now gets the prefix too.
 - Sitemap `<loc>` values wrapped in `<![CDATA[...]]>` are now decoded, so those
   URLs become usable seeds.
 - XML entities in sitemap locations are decoded in the right order, so a doubly
