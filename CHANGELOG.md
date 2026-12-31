@@ -64,6 +64,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Sitemap `<loc>` values with numeric character references (`&#38;`, `&#x26;`)
+  are now decoded, so those URLs become usable seeds.
 - The "sitemap limit reached" warning is logged only when a sitemap was
   actually skipped. A crawl that read exactly 100 files and finished no longer
   sees a false warning.

@@ -27,6 +27,10 @@ static LOC: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"(?is)<loc[^>]*>(.*?)</loc>").expect("valid regex"));
 static SITEMAP_INDEX: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"(?i)<sitemapindex[\s>]").expect("valid regex"));
+static ENTITY: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"&(lt|gt|quot|apos|amp|#x[0-9a-fA-F]{1,6}|#[0-9]{1,7});")
+        .expect("valid regex")
+});
 
 /// True when `xml` is a sitemap index (a list of other sitemaps). The tag name
 /// must end at whitespace or `>`, so the same text inside a URL or a comment
@@ -52,16 +56,34 @@ fn strip_cdata(text: &str) -> &str {
         .trim()
 }
 
-/// Decodes the five predefined XML entities. Anything else is left as is.
-///
-/// `&amp;` is decoded last, so a doubly escaped entity such as `&amp;lt;`
-/// becomes `&lt;` and not `<`.
+/// Decodes the five predefined XML entities and numeric character references
+/// (`&#38;`, `&#x26;`). Anything else, and any invalid code point, is left as
+/// is. Everything is decoded in one pass, so a doubly escaped value such as
+/// `&amp;lt;` becomes `&lt;` and not `<`.
 fn unescape(text: &str) -> String {
-    text.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+    ENTITY
+        .replace_all(text, |captures: &regex::Captures| {
+            let whole = &captures[0];
+            let name = &captures[1];
+            let decoded = match name {
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                "amp" => Some('&'),
+                numeric => {
+                    let code = match numeric.strip_prefix("#x") {
+                        Some(hex) => u32::from_str_radix(hex, 16).ok(),
+                        None => numeric
+                            .strip_prefix('#')
+                            .and_then(|dec| dec.parse::<u32>().ok()),
+                    };
+                    code.and_then(char::from_u32).filter(|c| *c != '\0')
+                }
+            };
+            decoded.map_or_else(|| whole.to_owned(), String::from)
+        })
+        .into_owned()
 }
 
 /// Reads `roots` and every sitemap index below them, and returns the page URLs
@@ -181,6 +203,24 @@ mod tests {
         );
         assert_eq!(locations("<loc>&amp;amp;</loc>"), ["&amp;"]);
         assert_eq!(locations("no loc here"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn decodes_numeric_character_references() {
+        assert_eq!(
+            locations("<loc>https://example.com/?a&#61;1&#38;b&#x3D;2</loc>"),
+            ["https://example.com/?a=1&b=2"]
+        );
+        // A numeric reference is decoded once, so its result is not decoded again.
+        assert_eq!(
+            locations("<loc>https://example.com/&#38;lt;</loc>"),
+            ["https://example.com/&lt;"]
+        );
+        // Malformed or out-of-range references stay as text.
+        assert_eq!(
+            locations("<loc>https://example.com/&#xZZ;&#x110000;&#0;</loc>"),
+            ["https://example.com/&#xZZ;&#x110000;&#0;"]
+        );
     }
 
     #[test]
