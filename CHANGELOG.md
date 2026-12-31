@@ -64,6 +64,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `--save-html` names a page from its path. A URL with no file part (such as
+  `https://example.com/`) now ends in `-index.html` instead of a trailing
+  dash.
 - An `X-Robots-Tag` agent prefix now covers every rule after it on the same
   header line. `X-Robots-Tag: googlebot: noindex, nofollow` no longer applies
   `nofollow` to this crawler. Separate header lines still start with no agent.

@@ -1186,7 +1186,15 @@ async fn process(
 /// Writes the decoded HTML of one page to `dir`. A failure is logged, not
 /// fatal: the crawl keeps going and still extracts the records.
 fn save_html(dir: &std::path::Path, url: &Url, html: &str) {
-    // A stable name per URL: 64-bit FNV-1a hash plus a readable path slug.
+    let path = dir.join(html_file_name(url));
+    if let Err(err) = std::fs::write(&path, html) {
+        tracing::warn!(path = %path.display(), %err, "cannot save page HTML");
+    }
+}
+
+/// File name for a saved page: a stable 64-bit FNV-1a hash of the URL plus a
+/// readable slug from the last path segment (`index` when that is empty).
+fn html_file_name(url: &Url) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in url.as_str().bytes() {
         hash ^= u64::from(byte);
@@ -1195,16 +1203,14 @@ fn save_html(dir: &std::path::Path, url: &Url, html: &str) {
     let slug: String = url
         .path_segments()
         .and_then(|mut segments| segments.next_back())
-        .unwrap_or("index")
+        .unwrap_or("")
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .take(40)
         .collect();
-    let name = format!("{hash:016x}-{}.html", slug.trim_matches('-'));
-    let path = dir.join(name);
-    if let Err(err) = std::fs::write(&path, html) {
-        tracing::warn!(path = %path.display(), %err, "cannot save page HTML");
-    }
+    let slug = slug.trim_matches('-');
+    let slug = if slug.is_empty() { "index" } else { slug };
+    format!("{hash:016x}-{slug}.html")
 }
 
 /// Decodes, parses and scope-filters one page. Runs on a blocking thread.
@@ -1353,6 +1359,23 @@ mod tests {
         assert!(scope.domain_allowed(&url("http://127.0.0.1:9090/x")));
         assert!(scope.domain_allowed(&url("https://img.cdn.example.net/x")));
         assert!(!scope.domain_allowed(&url("http://127.0.0.2/x")));
+    }
+
+    #[test]
+    fn saved_html_names_use_index_for_a_root_url() {
+        let root = html_file_name(&url("https://example.com/"));
+        assert!(root.ends_with("-index.html"), "{root}");
+        let page = html_file_name(&url("https://example.com/docs/start.html?x=1"));
+        assert!(page.ends_with("-start-html.html"), "{page}");
+        assert_eq!(
+            root,
+            html_file_name(&url("https://example.com/")),
+            "the same URL always gets the same name"
+        );
+        assert_ne!(
+            html_file_name(&url("https://example.com/a")),
+            html_file_name(&url("https://example.com/b"))
+        );
     }
 
     #[test]
