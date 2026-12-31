@@ -64,6 +64,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `--no-env-proxy` (`http.use_env_proxy = false`) now ignores `NO_PROXY` as
+  well, as the README already said. Before, `NO_PROXY` still bypassed an
+  explicit `--proxy` or `http.proxy`.
 - `--save-html` now fails at startup when its directory has the same path as
   an output file (JSONL, CSV, failures, statistics or checkpoint).
 - `--failures -` is now rejected with a clear error. Before, it created a file

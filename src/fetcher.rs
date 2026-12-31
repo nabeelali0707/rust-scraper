@@ -214,6 +214,13 @@ impl Fetcher {
             // Only explicitly configured proxies are used (no OS-level discovery).
             .no_proxy();
 
+        // NO_PROXY comes from the environment too, so --no-env-proxy
+        // (http.use_env_proxy = false) turns it off as well.
+        let no_proxy = if http.use_env_proxy {
+            reqwest::NoProxy::from_env()
+        } else {
+            None
+        };
         let mut exempt_hosts = Vec::new();
         for spec in &settings.proxies {
             let proxy = match spec.scope {
@@ -222,7 +229,7 @@ impl Fetcher {
                 ProxyScope::Https => reqwest::Proxy::https(spec.url.as_str()),
             }
             .with_context(|| format!("invalid proxy {}", spec.redacted()))?
-            .no_proxy(reqwest::NoProxy::from_env());
+            .no_proxy(no_proxy.clone());
             tracing::info!(proxy = %spec.redacted(), source = %spec.source, "using proxy");
             if let Some(host) = spec.url.host_str() {
                 exempt_hosts.push(host.to_owned());
