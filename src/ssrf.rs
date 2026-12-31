@@ -527,6 +527,24 @@ mod tests {
     }
 
     #[test]
+    fn local_name_checks_ignore_case_and_a_trailing_dot() {
+        let policy = NetPolicy::strict();
+        for u in [
+            "http://LOCALHOST/",
+            "http://localhost./",
+            "http://Foo.LOCALHOST./",
+            "http://Printer.LOCAL/",
+            "http://METADATA.GOOGLE.INTERNAL./",
+        ] {
+            assert!(policy.check_url(&url(u)).is_err(), "{u} should be blocked");
+        }
+        assert!(policy.check_url(&url("https://Example.COM./")).is_ok());
+        // An allowlist entry opens an IP literal but not a local host name.
+        let policy = NetPolicy::new(false, vec!["127.0.0.1/32".parse().unwrap()]);
+        assert!(policy.check_url(&url("http://localhost./")).is_err());
+    }
+
+    #[test]
     fn reports_specific_reasons() {
         let policy = NetPolicy::strict();
         assert_eq!(
