@@ -64,6 +64,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `--save-html` now fails at startup when its directory has the same path as
+  an output file (JSONL, CSV, failures, statistics or checkpoint).
 - `--failures -` is now rejected with a clear error. Before, it created a file
   named `-` on disk instead of streaming. Only `--output-jsonl -` writes to
   stdout.

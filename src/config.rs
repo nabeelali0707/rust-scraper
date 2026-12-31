@@ -1145,6 +1145,19 @@ fn validate_outputs(output: &OutputConfig) -> Result<PathBuf> {
             path.display()
         );
     }
+    if let Some(dir) = &output.save_html {
+        let dir_key = comparable_path(dir);
+        for (what, path) in named {
+            if let Some(path) = path
+                && comparable_path(path) == dir_key
+            {
+                bail!(
+                    "--save-html {} has the same path as the {what}; they need different paths",
+                    dir.display()
+                );
+            }
+        }
+    }
     Ok(failures)
 }
 
@@ -1607,6 +1620,10 @@ mod tests {
         let mut config = minimal();
         config.output.failures = Some(PathBuf::from("-"));
         assert!(error_of(config).contains("failures log cannot be written to stdout"));
+
+        let mut config = minimal();
+        config.output.save_html = Some(PathBuf::from("out/items.jsonl"));
+        assert!(error_of(config).contains("--save-html"));
 
         let mut config = minimal();
         config.http.user_agent = "bad\nagent".into();
