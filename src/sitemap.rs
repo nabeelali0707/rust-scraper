@@ -25,10 +25,14 @@ pub const MAX_SITEMAP_DEPTH: u8 = 3;
 
 static LOC: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"(?is)<loc[^>]*>(.*?)</loc>").expect("valid regex"));
+static SITEMAP_INDEX: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(r"(?i)<sitemapindex[\s>]").expect("valid regex"));
 
-/// True when `xml` is a sitemap index (a list of other sitemaps).
+/// True when `xml` is a sitemap index (a list of other sitemaps). The tag name
+/// must end at whitespace or `>`, so the same text inside a URL or a comment
+/// does not count.
 pub fn is_index(xml: &str) -> bool {
-    xml.contains("<sitemapindex")
+    SITEMAP_INDEX.is_match(xml)
 }
 
 /// The URLs listed in `xml`, in document order, with XML entities decoded and
@@ -183,5 +187,18 @@ mod tests {
             locations(xml),
             ["https://example.com/a?x=1&y=2", "https://example.com/b"]
         );
+    }
+
+    #[test]
+    fn an_index_tag_must_be_a_real_tag() {
+        assert!(is_index(
+            "<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
+        ));
+        assert!(is_index("<sitemapindex>"));
+        let urlset =
+            r#"<urlset><url><loc>https://example.com/&lt;sitemapindex</loc></url></urlset>"#;
+        assert!(!is_index(urlset));
+        let raw = r#"<urlset><url><loc>https://example.com/<sitemapindex</loc></url></urlset>"#;
+        assert!(!is_index(raw));
     }
 }
