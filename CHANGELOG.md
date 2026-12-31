@@ -64,6 +64,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `--failures -` is now rejected with a clear error. Before, it created a file
+  named `-` on disk instead of streaming. Only `--output-jsonl -` writes to
+  stdout.
 - `--save-html` names a page from its path. A URL with no file part (such as
   `https://example.com/`) now ends in `-index.html` instead of a trailing
   dash.

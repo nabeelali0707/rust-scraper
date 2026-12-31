@@ -1077,6 +1077,10 @@ fn validate_outputs(output: &OutputConfig) -> Result<PathBuf> {
         output.stats_json.as_deref() != Some(stdout),
         "the statistics file cannot be written to stdout"
     );
+    ensure!(
+        output.failures.as_deref() != Some(stdout),
+        "the failures log cannot be written to stdout; pass a file path"
+    );
     let jsonl_to_stdout = output.jsonl.as_deref() == Some(stdout);
     ensure!(
         !(jsonl_to_stdout && output.checkpoint.is_some()),
@@ -1599,6 +1603,10 @@ mod tests {
         let mut config = minimal();
         config.output.stats_json = Some(PathBuf::from("-"));
         assert!(error_of(config).contains("statistics file cannot be written to stdout"));
+
+        let mut config = minimal();
+        config.output.failures = Some(PathBuf::from("-"));
+        assert!(error_of(config).contains("failures log cannot be written to stdout"));
 
         let mut config = minimal();
         config.http.user_agent = "bad\nagent".into();
