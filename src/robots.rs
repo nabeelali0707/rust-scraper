@@ -463,6 +463,27 @@ mod tests {
     }
 
     #[test]
+    fn wildcards_span_segments_and_an_allow_breaks_a_tie() {
+        // Both patterns are two bytes long, so the Allow wins for the root.
+        let r = robots("User-agent: *\nDisallow: /*\nAllow: /$\n");
+        assert!(r.is_allowed("/"));
+        assert!(!r.is_allowed("/a"));
+
+        let r = robots(
+            "User-agent: *\nDisallow: /a*b*c$\nDisallow: /search/*/page\nDisallow: /**/private\n",
+        );
+        assert!(!r.is_allowed("/abc"));
+        assert!(!r.is_allowed("/aXbYc"));
+        assert!(r.is_allowed("/aXbYc/d"), "the $ anchor ends the pattern");
+        assert!(r.is_allowed("/aXbY"));
+        assert!(!r.is_allowed("/search/x/page"));
+        assert!(!r.is_allowed("/search/x/page/2"));
+        assert!(r.is_allowed("/search/page"));
+        assert!(!r.is_allowed("/a/private/b"));
+        assert!(r.is_allowed("/private"));
+    }
+
+    #[test]
     fn empty_disallow_and_missing_groups_allow_everything() {
         assert!(robots("User-agent: *\nDisallow:\n").is_allowed("/anything"));
         assert!(robots("").is_allowed("/anything"));
