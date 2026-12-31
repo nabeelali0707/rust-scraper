@@ -2164,6 +2164,33 @@ mod tests {
     }
 
     #[test]
+    fn normalizes_allowed_domains_and_rejects_urls() {
+        let mut config = minimal();
+        config.crawl.allowed_domains =
+            vec!["  .CDN.Example.COM. ".into(), "cdn.example.net".into()];
+        let settings = Settings::from_config(config).unwrap();
+        assert_eq!(
+            settings.allowed_domains,
+            ["cdn.example.com", "cdn.example.net"]
+        );
+
+        for bad in [
+            "https://cdn.example.com",
+            "cdn.example.com/path",
+            "cdn.example.com:443",
+            "user@cdn.example.com",
+            " ",
+        ] {
+            let mut config = minimal();
+            config.crawl.allowed_domains = vec![bad.into()];
+            assert!(
+                error_of(config).contains("allowed_domains"),
+                "{bad} must be rejected"
+            );
+        }
+    }
+
+    #[test]
     fn every_example_config_is_valid() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
         let mut checked = 0;
