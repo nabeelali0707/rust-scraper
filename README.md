@@ -544,6 +544,10 @@ with the same `--resume-state` and outputs; the crawl continues where it stopped
 field list or output files changed. Use the original settings, or delete the
 checkpoint and start a fresh crawl.
 
+**Resume says an output "is shorter" than the checkpoint expects.** The file
+was edited, truncated or replaced after the checkpoint was written. Restore the
+file, or delete the checkpoint and its outputs to start a fresh crawl.
+
 **The crawl is slower than expected.** The per-origin delay (or the site's
 `Crawl-delay`) is the limit. More concurrency helps only across many origins; it
 will not make one origin faster, and it should not be used to bypass a limit.
