@@ -757,7 +757,11 @@ mod tests {
         );
         assert!(page.nofollow, "our own prefix covers every rule");
 
-        let page = parse_page(html, &page_url(), &request("googlebot: nofollow\nnoindex"));
+        let page = parse_page(
+            html,
+            &page_url(),
+            &request("googlebot: nofollow\nnoindex, nofollow"),
+        );
         assert!(
             page.nofollow,
             "an agent prefix on one header line does not apply to the next"
